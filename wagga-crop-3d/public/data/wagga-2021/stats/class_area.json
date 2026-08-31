@@ -1,0 +1,50 @@
+{
+  "unit": "km2",
+  "pixel_area_m2": 100,
+  "grid": "10 m EPSG:7855",
+  "raw_class_counts_px": {
+    "1": 35973,
+    "2": 291932,
+    "3": 498792,
+    "4": 83,
+    "5": 2979772,
+    "6": 12494,
+    "10": 433831,
+    "20": 921669,
+    "21": 2993,
+    "22": 864830,
+    "23": 207631
+  },
+  "display_class_counts_px": {
+    "1": 35976,
+    "2": 292019,
+    "3": 499573,
+    "4": 83,
+    "5": 2988703,
+    "6": 12503,
+    "10": 505355,
+    "20": 914527,
+    "21": 2818,
+    "22": 851477,
+    "23": 146966
+  },
+  "display_class_area_km2": {
+    "Water": 3.598,
+    "Built-up": 29.202,
+    "Tree cover": 49.957,
+    "Shrubland": 0.008,
+    "Grassland / pasture proxy": 298.87,
+    "Bare or sparse": 1.25,
+    "Cropland unresolved": 50.535,
+    "Winter cereals": 91.453,
+    "Maize": 0.282,
+    "Other temporary crops": 85.148,
+    "Low-confidence crop": 14.697
+  },
+  "display_cleaning": {
+    "majority_filter": "3x3 mode applied within crop zones",
+    "min_component_px": 50,
+    "removed_px": 85448,
+    "removed_ha": 854.5
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "aoi": {
+    "west": 529000.0,
+    "south": 6109000.0,
+    "east": 554000.0,
+    "north": 6134000.0,
+    "wgs84": [
+      147.3184288,
+      -35.161505,
+      147.5912996,
+      -34.9350503
+    ],
+    "crs": "EPSG:7855",
+    "size_m": 25000,
+    "area_km2": 625.0
+  },
+  "dtm_5m_gee_coverage_ratio": 0.4293,
+  "dtm_decision_rule": "rebuild_from_official_lidar_or_marked_dev_fallback",
+  "dtm_final_source": "official 5m merge: GA DEM_LiDAR_5m_2025 (bare-earth LiDAR, 42.8% of AOI) + NSW Spatial Services NSW_5M_Elevation stereo 5m (fill); scattered voids (<2%) touched up from Copernicus GLO-30; no large-area 30m substitution",
+  "dtm_final_valid_ratio": 1.0,
+  "dtm_nodata_count": 0,
+  "dtm_min": 160.09,
+  "dtm_max": 494.35,
+  "dtm_percentiles_1_5_25_50_75_95_99": [
+    175.87,
+    178.84,
+    196.83,
+    228.16,
+    270.06,
+    390.08,
+    444.8
+  ],
+  "s2_selected": [
+    {
+      "product_id": "S2B_MSIL2A_20210810T001109_N0500_R073_T55HEB_20230116T202008",
+      "date": "2021-08-10",
+      "clear_frac": 1.0
+    }
+  ],
+  "s2_mode": "single_scene",
+  "s2_mask": "cloud_score_plus_cs_cdf_0.60_and_SCL",
+  "s2_clear_coverage_of_selected": 1.0,
+  "worldcereal_available_products": [
+    "temporarycrops",
+    "wintercereals",
+    "maize",
+    "irrigation"
+  ],
+  "satellite_embedding_2021_tiles": 1
+}

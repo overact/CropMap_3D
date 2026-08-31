@@ -1,0 +1,30 @@
+{
+  "name": "wagga-crop-3d",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Interactive 3D crop-map viewer for Wagga Wagga, NSW (2021 thematic year) \u2014 vanilla Vite + TypeScript + Three.js.",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "playwright test --config tests/playwright.config.ts",
+    "qa:screenshots": "node tests/qa-screenshots.mjs"
+  },
+  "dependencies": {
+    "proj4": "^2.21.0",
+    "three": "^0.185.1",
+    "three-mesh-bvh": "^0.9.14",
+    "zod": "^4.4.3"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.62.1",
+    "@types/proj4": "^2.19.0",
+    "@types/three": "^0.185.4",
+    "typescript": "^5.9.3",
+    "vite": "^7.3.6",
+    "vitest": "^3.2.7"
+  }
+}

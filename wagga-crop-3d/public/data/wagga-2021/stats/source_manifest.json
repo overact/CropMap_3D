@@ -1,0 +1,486 @@
+{
+  "generated": "2026-08-28T14:22:19.666777+00:00",
+  "dem": {
+    "asset": "AU/GA/AUSTRALIA_5M_DEM",
+    "type": "ImageCollection",
+    "tiles_over_aoi": 7,
+    "tile_ids": [
+      "AU/GA/AUSTRALIA_5M_DEM/NSW",
+      "AU/GA/AUSTRALIA_5M_DEM/NT",
+      "AU/GA/AUSTRALIA_5M_DEM/QLD",
+      "AU/GA/AUSTRALIA_5M_DEM/SA",
+      "AU/GA/AUSTRALIA_5M_DEM/TAS",
+      "AU/GA/AUSTRALIA_5M_DEM/VIC",
+      "AU/GA/AUSTRALIA_5M_DEM/WA"
+    ],
+    "tile_time_starts": [
+      1448946000000,
+      1448946000000,
+      1448946000000,
+      1448946000000,
+      1448946000000,
+      1448946000000,
+      1448946000000
+    ],
+    "coverage_ratio_at_5m": 0.42932892,
+    "pixels_at_5m": 25000000,
+    "stats_at_10m": {
+      "max": 401.4002380371094,
+      "mean": 203.49900253650205,
+      "median": 192.49488966643273,
+      "min": 160.0888214111328,
+      "p10": 178.48341956115112,
+      "p25": 182.47975299406437,
+      "p75": 217.49372513484568,
+      "p90": 244.4998949428545
+    },
+    "note": "GA 5m SRS DEM (LiDAR-derived); per-tile acquisition dates not exposed in EE catalog",
+    "final": {
+      "source": "official 5m merge: GA DEM_LiDAR_5m_2025 (bare-earth LiDAR, 42.8% of AOI) + NSW Spatial Services NSW_5M_Elevation stereo 5m (fill); scattered voids (<2%) touched up from Copernicus GLO-30; no large-area 30m substitution",
+      "ga_lidar_ratio": 0.4275,
+      "nsw_fill_ratio": 0.5725,
+      "validation": "GA MAE 1.7 m / NSW MAE 1.4 m vs NSW SpotHeight AHD points (see docs/dtm-official-source.md section 6)",
+      "caveat": "NSW stereo product includes canopy over forests; GA LiDAR is bare-earth",
+      "status": "GENUINE 5m OFFICIAL SOURCES - replaces the earlier GLO-30 dev fallback",
+      "acquisition": "GA LiDAR surveys 2001-2015 (236 surveys); NSW stereo DEM (DFSI 2019)",
+      "attribution": [
+        "(c) Commonwealth of Australia (Geoscience Australia) - DEM of Australia derived from LiDAR 5m Grid, CC-BY 4.0",
+        "(c) State of New South Wales (NSW Spatial Services / DFSI) - NSW 5m Elevation, CC-BY 4.0"
+      ]
+    }
+  },
+  "s2": {
+    "preferred_2021-08-15_2021-10-31": 16,
+    "expanded_2021-08-01_2021-11-30": 24,
+    "scenes": [
+      {
+        "product_id": "S2B_MSIL2A_20210810T001109_N0500_R073_T55HEB_20230116T202008",
+        "date": "2021-08-10",
+        "clear_frac_scl60m": 1.0
+      },
+      {
+        "product_id": "S2B_MSIL2A_20210820T001109_N0500_R073_T55HEB_20230119T201622",
+        "date": "2021-08-20",
+        "clear_frac_scl60m": 1.0
+      },
+      {
+        "product_id": "S2A_MSIL2A_20210825T001111_N0500_R073_T55HEB_20230121T130829",
+        "date": "2021-08-25",
+        "clear_frac_scl60m": 1.0
+      },
+      {
+        "product_id": "S2B_MSIL2A_20210919T001109_N0500_R073_T55HEB_20230114T071128",
+        "date": "2021-09-19",
+        "clear_frac_scl60m": 1.0
+      },
+      {
+        "product_id": "S2A_MSIL2A_20210924T001111_N0500_R073_T55HEB_20230113T024728",
+        "date": "2021-09-24",
+        "clear_frac_scl60m": 1.0
+      },
+      {
+        "product_id": "S2B_MSIL2A_20211009T001109_N0301_R073_T55HEB_20211009T015100",
+        "date": "2021-10-09",
+        "clear_frac_scl60m": 0.9998214181553645
+      },
+      {
+        "product_id": "S2A_MSIL2A_20210815T001111_N0301_R073_T55HEB_20210815T020957",
+        "date": "2021-08-15",
+        "clear_frac_scl60m": 0.9994642544660935
+      },
+      {
+        "product_id": "S2A_MSIL2A_20210914T001111_N0500_R073_T55HEB_20230113T205952",
+        "date": "2021-09-14",
+        "clear_frac_scl60m": 0.9989457910461842
+      },
+      {
+        "product_id": "S2B_MSIL2A_20211128T001109_N0301_R073_T55HEB_20211128T015058",
+        "date": "2021-11-28",
+        "clear_frac_scl60m": 0.9954529063749044
+      },
+      {
+        "product_id": "S2B_MSIL2A_20211118T001109_N0301_R073_T55HEB_20211118T020140",
+        "date": "2021-11-18",
+        "clear_frac_scl60m": 0.9264320061317384
+      },
+      {
+        "product_id": "S2B_MSIL2A_20211019T001109_N0301_R073_T55HEB_20211019T014633",
+        "date": "2021-10-19",
+        "clear_frac_scl60m": 0.906637750489558
+      },
+      {
+        "product_id": "S2A_MSIL2A_20211024T001111_N0301_R073_T55HEB_20211024T021626",
+        "date": "2021-10-24",
+        "clear_frac_scl60m": 0.8647434740948862
+      },
+      {
+        "product_id": "S2A_MSIL2A_20211004T001111_N0301_R073_T55HEB_20211004T021906",
+        "date": "2021-10-04",
+        "clear_frac_scl60m": 0.8212615319706211
+      },
+      {
+        "product_id": "S2B_MSIL2A_20211029T001109_N0301_R073_T55HEB_20211029T014550",
+        "date": "2021-10-29",
+        "clear_frac_scl60m": 0.7251966535140354
+      },
+      {
+        "product_id": "S2B_MSIL2A_20210909T001109_N0301_R073_T55HEB_20210909T020021",
+        "date": "2021-09-09",
+        "clear_frac_scl60m": 0.6945499757847067
+      },
+      {
+        "product_id": "S2B_MSIL2A_20211108T001109_N0301_R073_T55HEB_20211108T015132",
+        "date": "2021-11-08",
+        "clear_frac_scl60m": 0.5021308733603268
+      },
+      {
+        "product_id": "S2A_MSIL2A_20211014T001111_N0301_R073_T55HEB_20211014T021749",
+        "date": "2021-10-14",
+        "clear_frac_scl60m": 0.3349670616461804
+      },
+      {
+        "product_id": "S2A_MSIL2A_20210805T001111_N0301_R073_T55HEB_20210805T021053",
+        "date": "2021-08-05",
+        "clear_frac_scl60m": 0.2237609277743623
+      },
+      {
+        "product_id": "S2B_MSIL2A_20210830T001109_N0301_R073_T55HEB_20210830T020011",
+        "date": "2021-08-30",
+        "clear_frac_scl60m": 0.17368890541144258
+      },
+      {
+        "product_id": "S2A_MSIL2A_20211113T001111_N0301_R073_T55HEB_20211113T021123",
+        "date": "2021-11-13",
+        "clear_frac_scl60m": 0.09587066364085811
+      },
+      {
+        "product_id": "S2B_MSIL2A_20210929T001109_N0301_R073_T55HEB_20210929T014718",
+        "date": "2021-09-29",
+        "clear_frac_scl60m": 0.05399257723037864
+      },
+      {
+        "product_id": "S2A_MSIL2A_20211123T001111_N0301_R073_T55HEB_20211123T021550",
+        "date": "2021-11-23",
+        "clear_frac_scl60m": 0.013879231864477079
+      },
+      {
+        "product_id": "S2A_MSIL2A_20211103T001111_N0301_R073_T55HEB_20211103T033827",
+        "date": "2021-11-03",
+        "clear_frac_scl60m": 0.0008813878138460113
+      },
+      {
+        "product_id": "S2A_MSIL2A_20210904T001111_N0301_R073_T55HEB_20210904T021946",
+        "date": "2021-09-04",
+        "clear_frac_scl60m": 0.0
+      }
+    ],
+    "top5_by_clear_fraction": [
+      {
+        "product_id": "S2B_MSIL2A_20210810T001109_N0500_R073_T55HEB_20230116T202008",
+        "date": "2021-08-10",
+        "clear_frac_scl60m": 1.0
+      },
+      {
+        "product_id": "S2B_MSIL2A_20210820T001109_N0500_R073_T55HEB_20230119T201622",
+        "date": "2021-08-20",
+        "clear_frac_scl60m": 1.0
+      },
+      {
+        "product_id": "S2A_MSIL2A_20210825T001111_N0500_R073_T55HEB_20230121T130829",
+        "date": "2021-08-25",
+        "clear_frac_scl60m": 1.0
+      },
+      {
+        "product_id": "S2B_MSIL2A_20210919T001109_N0500_R073_T55HEB_20230114T071128",
+        "date": "2021-09-19",
+        "clear_frac_scl60m": 1.0
+      },
+      {
+        "product_id": "S2A_MSIL2A_20210924T001111_N0500_R073_T55HEB_20230113T024728",
+        "date": "2021-09-24",
+        "clear_frac_scl60m": 1.0
+      }
+    ],
+    "cloud_score_plus_scenes_in_window": 24,
+    "selection": {
+      "mode": "single_scene",
+      "mask": "cloud_score_plus_cs_cdf_0.60_and_SCL",
+      "cloud_score_plus_available": true,
+      "chosen_scenes": [
+        {
+          "product_id": "S2B_MSIL2A_20210810T001109_N0500_R073_T55HEB_20230116T202008",
+          "date": "2021-08-10",
+          "clear_frac": 1.0
+        }
+      ],
+      "all_scenes_scored": [
+        {
+          "product_id": "S2B_MSIL2A_20210810T001109_N0500_R073_T55HEB_20230116T202008",
+          "date": "2021-08-10",
+          "clear_frac": 1.0
+        },
+        {
+          "product_id": "S2B_MSIL2A_20210820T001109_N0500_R073_T55HEB_20230119T201622",
+          "date": "2021-08-20",
+          "clear_frac": 1.0
+        },
+        {
+          "product_id": "S2A_MSIL2A_20210825T001111_N0500_R073_T55HEB_20230121T130829",
+          "date": "2021-08-25",
+          "clear_frac": 1.0
+        },
+        {
+          "product_id": "S2B_MSIL2A_20210919T001109_N0500_R073_T55HEB_20230114T071128",
+          "date": "2021-09-19",
+          "clear_frac": 1.0
+        },
+        {
+          "product_id": "S2A_MSIL2A_20210924T001111_N0500_R073_T55HEB_20230113T024728",
+          "date": "2021-09-24",
+          "clear_frac": 1.0
+        },
+        {
+          "product_id": "S2B_MSIL2A_20211009T001109_N0301_R073_T55HEB_20211009T015100",
+          "date": "2021-10-09",
+          "clear_frac": 0.9998214181553645
+        },
+        {
+          "product_id": "S2A_MSIL2A_20210815T001111_N0301_R073_T55HEB_20210815T020957",
+          "date": "2021-08-15",
+          "clear_frac": 0.9994642544660935
+        },
+        {
+          "product_id": "S2A_MSIL2A_20210914T001111_N0500_R073_T55HEB_20230113T205952",
+          "date": "2021-09-14",
+          "clear_frac": 0.9988056364903184
+        },
+        {
+          "product_id": "S2B_MSIL2A_20211128T001109_N0301_R073_T55HEB_20211128T015058",
+          "date": "2021-11-28",
+          "clear_frac": 0.9797086294316703
+        },
+        {
+          "product_id": "S2B_MSIL2A_20211118T001109_N0301_R073_T55HEB_20211118T020140",
+          "date": "2021-11-18",
+          "clear_frac": 0.9247786838926939
+        },
+        {
+          "product_id": "S2B_MSIL2A_20211019T001109_N0301_R073_T55HEB_20211019T014633",
+          "date": "2021-10-19",
+          "clear_frac": 0.8287841312150263
+        },
+        {
+          "product_id": "S2A_MSIL2A_20211024T001111_N0301_R073_T55HEB_20211024T021626",
+          "date": "2021-10-24",
+          "clear_frac": 0.7486998070771094
+        },
+        {
+          "product_id": "S2B_MSIL2A_20210909T001109_N0301_R073_T55HEB_20210909T020021",
+          "date": "2021-09-09",
+          "clear_frac": 0.6944808473287187
+        },
+        {
+          "product_id": "S2A_MSIL2A_20211004T001111_N0301_R073_T55HEB_20211004T021906",
+          "date": "2021-10-04",
+          "clear_frac": 0.6154097539528465
+        },
+        {
+          "product_id": "S2B_MSIL2A_20211029T001109_N0301_R073_T55HEB_20211029T014550",
+          "date": "2021-10-29",
+          "clear_frac": 0.5159854358542358
+        },
+        {
+          "product_id": "S2B_MSIL2A_20211108T001109_N0301_R073_T55HEB_20211108T015132",
+          "date": "2021-11-08",
+          "clear_frac": 0.3734207367024056
+        },
+        {
+          "product_id": "S2A_MSIL2A_20211014T001111_N0301_R073_T55HEB_20211014T021749",
+          "date": "2021-10-14",
+          "clear_frac": 0.15902504298050404
+        },
+        {
+          "product_id": "S2B_MSIL2A_20210830T001109_N0301_R073_T55HEB_20210830T020011",
+          "date": "2021-08-30",
+          "clear_frac": 0.09354767642767957
+        },
+        {
+          "product_id": "S2A_MSIL2A_20210805T001111_N0301_R073_T55HEB_20210805T021053",
+          "date": "2021-08-05",
+          "clear_frac": 0.027218448496295625
+        },
+        {
+          "product_id": "S2A_MSIL2A_20211113T001111_N0301_R073_T55HEB_20211113T021123",
+          "date": "2021-11-13",
+          "clear_frac": 0.012500729124482643
+        },
+        {
+          "product_id": "S2A_MSIL2A_20211123T001111_N0301_R073_T55HEB_20211123T021550",
+          "date": "2021-11-23",
+          "clear_frac": 0.0006852527632292978
+        }
+      ]
+    }
+  },
+  "worldcover": {
+    "asset": "ESA/WorldCover/v200/2021",
+    "classes_10m_counts": {
+      "10": 612449,
+      "20": 103,
+      "30": 3805554,
+      "40": 2821086,
+      "50": 358788,
+      "60": 15155,
+      "80": 44574
+    },
+    "class_areas_km2": {
+      "10": 61.245,
+      "20": 0.01,
+      "30": 380.555,
+      "40": 282.109,
+      "50": 35.879,
+      "60": 1.516,
+      "80": 4.457
+    },
+    "total_px": 7657709,
+    "coverage_px_expected": 6250000,
+    "valid_ratio": 1.22523344,
+    "export": {
+      "asset": "ESA/WorldCover/v200/2021",
+      "file": "worldcover_10m.tif"
+    }
+  },
+  "worldcereal": {
+    "temporarycrops": {
+      "scenes_over_aoi": 1,
+      "classification_hist_10m": {
+        "0": 5218199,
+        "100": 2439511
+      },
+      "confidence_stats_10m": {
+        "max": 99,
+        "mean": 88.33016854438024,
+        "median": 98.53132811624886,
+        "min": 1,
+        "p10": 56.0310937352103,
+        "p25": 91.04408557017364,
+        "p75": 99.00000000000001,
+        "p90": 99.00000000000001
+      }
+    },
+    "wintercereals": {
+      "scenes_over_aoi": 1,
+      "classification_hist_10m": {
+        "0": 989633,
+        "100": 1532182
+      },
+      "confidence_stats_10m": {
+        "max": 99,
+        "mean": 68.56930881512584,
+        "median": 82.04219838205147,
+        "min": 1,
+        "p10": 16,
+        "p25": 42.029252928878996,
+        "p75": 96.2009229495601,
+        "p90": 99.00000000000003
+      }
+    },
+    "springcereals": {
+      "scenes_over_aoi": 0
+    },
+    "maize": {
+      "scenes_over_aoi": 1,
+      "classification_hist_10m": {
+        "0": 2422269,
+        "100": 17066
+      },
+      "confidence_stats_10m": {
+        "max": 99,
+        "mean": 91.84104675542272,
+        "median": 97.11790533023932,
+        "min": 1,
+        "p10": 77,
+        "p25": 93.09043705147978,
+        "p75": 98.30400887896167,
+        "p90": 98.99999999999999
+      }
+    },
+    "irrigation": {
+      "scenes_over_aoi": 2,
+      "classification_hist_10m": {
+        "0": 2506052,
+        "100": 15763
+      },
+      "confidence_stats_10m": {
+        "max": 99,
+        "mean": 67.46913464010944,
+        "median": 72.07276695007343,
+        "min": 1,
+        "p10": 32.99999999999999,
+        "p25": 54.03360242789515,
+        "p75": 85.0713997043934,
+        "p90": 94.00000000000003
+      }
+    },
+    "export": {
+      "temporarycrops": {
+        "available": true,
+        "file": "wc_temporarycrops_10m.tif",
+        "scenes": [
+          "ESA/WorldCereal/2021/MODELS/v100/3158_TC-ANNUAL_TEMPORARYCROPS_20201220_20211220"
+        ],
+        "bands": [
+          "classification",
+          "confidence"
+        ]
+      },
+      "wintercereals": {
+        "available": true,
+        "file": "wc_wintercereals_10m.tif",
+        "scenes": [
+          "ESA/WorldCereal/2021/MODELS/v100/3158_TC-WINTERCEREALS_WINTERCEREALS_20210515_20211220"
+        ],
+        "bands": [
+          "classification",
+          "confidence"
+        ]
+      },
+      "springcereals": {
+        "available": false
+      },
+      "maize": {
+        "available": true,
+        "file": "wc_maize_10m.tif",
+        "scenes": [
+          "ESA/WorldCereal/2021/MODELS/v100/3158_TC-MAIZE-MAIN_MAIZE_20201008_20210608"
+        ],
+        "bands": [
+          "classification",
+          "confidence"
+        ]
+      },
+      "irrigation": {
+        "available": true,
+        "file": "wc_irrigation_10m.tif",
+        "scenes": [
+          "ESA/WorldCereal/2021/MODELS/v100/3158_TC-MAIZE-MAIN_IRRIGATION_20201008_20210608",
+          "ESA/WorldCereal/2021/MODELS/v100/3158_TC-WINTERCEREALS_IRRIGATION_20210515_20211220"
+        ],
+        "bands": [
+          "classification",
+          "confidence"
+        ]
+      }
+    }
+  },
+  "satellite_embedding": {
+    "tiles_over_aoi_2021": 1
+  },
+  "licenses": {
+    "AU/GA/AUSTRALIA_5M_DEM": "Geoscience Australia 5m SRS DEM - CC-BY 4.0 (attrib: (c) Commonwealth of Australia (Geoscience Australia))",
+    "COPERNICUS/S2_SR_HARMONIZED": "Copernicus Sentinel data 2021 - free/open (ESA); processed via GEE",
+    "ESA/WorldCover/v200": "(c) ESA WorldCover project 2021 / (c) ESA 2022 - CC-BY 4.0",
+    "ESA/WorldCereal/2021/MODELS/v100": "(c) ESA WorldCereal project - CC-BY 4.0",
+    "GOOGLE/SATELLITE_EMBEDDING/V1/ANNUAL": "Google Satellite Embedding dataset - terms per Earth Engine catalog (CC-BY 4.0 for outputs where stated)"
+  }
+}

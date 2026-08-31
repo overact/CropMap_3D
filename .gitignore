@@ -1,0 +1,7 @@
+
+# docs other than README
+research/
+*.docx
+HANDOFF.md
+wagga_crop_3d_agent_goal.md
+!README.md

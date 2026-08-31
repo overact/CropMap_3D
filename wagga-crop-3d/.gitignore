@@ -1,0 +1,9 @@
+node_modules/
+dist/
+__pycache__/
+*.pyc
+.venv/
+*.log
+.DS_Store
+# large intermediate rasters (keep only browser products)
+data-prep/work/

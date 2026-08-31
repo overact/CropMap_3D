@@ -1,0 +1,135 @@
+{
+  "aoi": {
+    "west": 529000.0,
+    "south": 6109000.0,
+    "east": 554000.0,
+    "north": 6134000.0,
+    "wgs84": [
+      147.3184288,
+      -35.161505,
+      147.5912996,
+      -34.9350503
+    ],
+    "crs": "EPSG:7855",
+    "size_m": 25000,
+    "area_km2": 625.0
+  },
+  "year": 2021,
+  "generated": "2026-08-28T14:22:19.666777+00:00",
+  "dtm": {
+    "gee_5m_coverage_ratio": 0.4293,
+    "decision": "rebuild_from_official_lidar_or_marked_dev_fallback",
+    "final": "official 5m merge: GA DEM_LiDAR_5m_2025 (bare-earth LiDAR, 42.8% of AOI) + NSW Spatial Services NSW_5M_Elevation stereo 5m (fill); scattered voids (<2%) touched up from Copernicus GLO-30; no large-area 30m substitution",
+    "final_valid_ratio": 1.0,
+    "percentiles": [
+      175.87,
+      178.84,
+      196.83,
+      228.16,
+      270.06,
+      390.08,
+      444.8
+    ],
+    "acquisition_note": "GA LiDAR surveys 2001-2015 (236 surveys); NSW stereo DEM (DFSI 2019)"
+  },
+  "sentinel2": {
+    "scenes_scored": 24,
+    "selected": [
+      {
+        "product_id": "S2B_MSIL2A_20210810T001109_N0500_R073_T55HEB_20230116T202008",
+        "date": "2021-08-10",
+        "clear_frac": 1.0
+      }
+    ],
+    "mode": "single_scene",
+    "mask": "cloud_score_plus_cs_cdf_0.60_and_SCL",
+    "cloud_score_plus_available": true
+  },
+  "worldcover_class_areas_km2_gee_units": {
+    "10": 61.245,
+    "20": 0.01,
+    "30": 380.555,
+    "40": 282.109,
+    "50": 35.879,
+    "60": 1.516,
+    "80": 4.457
+  },
+  "worldcereal": {
+    "temporarycrops": {
+      "scenes": 1,
+      "crop_px_gee_units": 2439511
+    },
+    "wintercereals": {
+      "scenes": 1,
+      "crop_px_gee_units": 1532182
+    },
+    "springcereals": {
+      "scenes": 0,
+      "crop_px_gee_units": 0
+    },
+    "maize": {
+      "scenes": 1,
+      "crop_px_gee_units": 17066
+    },
+    "irrigation": {
+      "scenes": 2,
+      "crop_px_gee_units": 15763
+    }
+  },
+  "crop_model_enable": {
+    "Winter cereals": {
+      "available_over_aoi": true,
+      "confident_area_km2": 92.169,
+      "median_confidence": 82.04219838205147,
+      "dedicated_3d_model": true,
+      "in_legend": true
+    },
+    "Spring cereals": {
+      "available_over_aoi": false,
+      "confident_area_km2": 0.0,
+      "median_confidence": 0,
+      "dedicated_3d_model": false,
+      "in_legend": false
+    },
+    "Maize": {
+      "available_over_aoi": true,
+      "confident_area_km2": 0.299,
+      "median_confidence": 97.11790533023932,
+      "dedicated_3d_model": false,
+      "in_legend": true
+    }
+  },
+  "field_boundaries": {
+    "ftw": "attempted in Phase D with time-boxed fallback to classification patches"
+  },
+  "australian_crop_labels": "see docs/fine-label-search.md",
+  "licenses": {
+    "AU/GA/AUSTRALIA_5M_DEM": "Geoscience Australia 5m SRS DEM - CC-BY 4.0 (attrib: (c) Commonwealth of Australia (Geoscience Australia))",
+    "COPERNICUS/S2_SR_HARMONIZED": "Copernicus Sentinel data 2021 - free/open (ESA); processed via GEE",
+    "ESA/WorldCover/v200": "(c) ESA WorldCover project 2021 / (c) ESA 2022 - CC-BY 4.0",
+    "ESA/WorldCereal/2021/MODELS/v100": "(c) ESA WorldCereal project - CC-BY 4.0",
+    "GOOGLE/SATELLITE_EMBEDDING/V1/ANNUAL": "Google Satellite Embedding dataset - terms per Earth Engine catalog (CC-BY 4.0 for outputs where stated)"
+  },
+  "unavailable_or_substituted": [
+    {
+      "item": "DTM northern AOI",
+      "issue": "GA 5m SRS DEM covers only 42.93% of the AOI (northern 10 km absent)",
+      "substitute": "Copernicus GLO-30 (30 m) upsampled to the 5 m grid - marked DEVELOPMENT FALLBACK"
+    },
+    {
+      "item": "WorldCereal springcereals",
+      "issue": "no product over this AOI in 2021",
+      "substitute": "class id 24 reserved but empty"
+    },
+    {
+      "item": "fine crop classes (wheat/barley/canola/pulses)",
+      "issue": "no open Australian field labels within 30 km (docs/fine-label-search.md)",
+      "substitute": "not enabled; coarse classes only"
+    },
+    {
+      "item": "FTW field boundaries",
+      "issue": "time-boxed attempt; see docs/ftw-attempt.md",
+      "substitute": "classification patches (connected components), explicitly labelled"
+    }
+  ]
+}

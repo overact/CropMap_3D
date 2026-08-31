@@ -1,0 +1,43 @@
+{
+  "wc_unrecognised_values": [],
+  "confidence_threshold": 60,
+  "wintercereals": "applied_confident_only_921692px",
+  "springcereals": "not_available_over_aoi",
+  "maize": "applied_confident_only_2993px",
+  "raw_class_counts": {
+    "1": 35973,
+    "2": 291932,
+    "3": 498792,
+    "4": 83,
+    "5": 2979772,
+    "6": 12494,
+    "10": 433831,
+    "20": 921669,
+    "21": 2993,
+    "22": 864830,
+    "23": 207631
+  },
+  "display_class_counts": {
+    "1": 35976,
+    "2": 292019,
+    "3": 499573,
+    "4": 83,
+    "5": 2988703,
+    "6": 12503,
+    "10": 505355,
+    "20": 914527,
+    "21": 2818,
+    "22": 851477,
+    "23": 146966
+  },
+  "display_cleaning": {
+    "majority_filter": "3x3 mode applied within crop zones",
+    "min_component_px": 50,
+    "removed_px": 85448,
+    "removed_ha": 854.5
+  },
+  "products_confident_px": {
+    "wintercereals": 921692,
+    "maize": 2993
+  }
+}

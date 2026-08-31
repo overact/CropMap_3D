@@ -1,0 +1,56 @@
+{
+  "worldcover": {
+    "asset": "ESA/WorldCover/v200/2021",
+    "file": "worldcover_10m.tif"
+  },
+  "worldcereal": {
+    "temporarycrops": {
+      "available": true,
+      "file": "wc_temporarycrops_10m.tif",
+      "scenes": [
+        "ESA/WorldCereal/2021/MODELS/v100/3158_TC-ANNUAL_TEMPORARYCROPS_20201220_20211220"
+      ],
+      "bands": [
+        "classification",
+        "confidence"
+      ]
+    },
+    "wintercereals": {
+      "available": true,
+      "file": "wc_wintercereals_10m.tif",
+      "scenes": [
+        "ESA/WorldCereal/2021/MODELS/v100/3158_TC-WINTERCEREALS_WINTERCEREALS_20210515_20211220"
+      ],
+      "bands": [
+        "classification",
+        "confidence"
+      ]
+    },
+    "springcereals": {
+      "available": false
+    },
+    "maize": {
+      "available": true,
+      "file": "wc_maize_10m.tif",
+      "scenes": [
+        "ESA/WorldCereal/2021/MODELS/v100/3158_TC-MAIZE-MAIN_MAIZE_20201008_20210608"
+      ],
+      "bands": [
+        "classification",
+        "confidence"
+      ]
+    },
+    "irrigation": {
+      "available": true,
+      "file": "wc_irrigation_10m.tif",
+      "scenes": [
+        "ESA/WorldCereal/2021/MODELS/v100/3158_TC-MAIZE-MAIN_IRRIGATION_20201008_20210608",
+        "ESA/WorldCereal/2021/MODELS/v100/3158_TC-WINTERCEREALS_IRRIGATION_20210515_20211220"
+      ],
+      "bands": [
+        "classification",
+        "confidence"
+      ]
+    }
+  }
+}
