@@ -1,0 +1,48 @@
+{
+  "project": "wagga-crop-3d",
+  "thematic_year": 2021,
+  "aoi": {
+    "west": 529000.0,
+    "south": 6109000.0,
+    "east": 554000.0,
+    "north": 6134000.0,
+    "wgs84": [
+      147.3184288,
+      -35.161505,
+      147.5912996,
+      -34.9350503
+    ],
+    "crs": "EPSG:7855",
+    "size_m": 25000,
+    "area_km2": 625.0
+  },
+  "terrain": {
+    "source": "official 5m merge: GA DEM_LiDAR_5m_2025 (bare-earth LiDAR, 42.8% of AOI) + NSW Spatial Services NSW_5M_Elevation stereo 5m (fill); scattered voids (<2%) touched up from Copernicus GLO-30; no large-area 30m substitution",
+    "nominal_resolution_m": 5,
+    "encoding": "uint16 quantised, elevation = encoded*elevationScale + elevationOffset",
+    "acquisition": "GA LiDAR surveys 2001-2015 (236 surveys); NSW stereo DEM (DFSI 2019)"
+  },
+  "rgb": {
+    "source": "Copernicus Sentinel-2 (S2_SR_HARMONIZED)",
+    "scene": [
+      {
+        "product_id": "S2B_MSIL2A_20210810T001109_N0500_R073_T55HEB_20230116T202008",
+        "date": "2021-08-10",
+        "clear_frac": 1.0
+      }
+    ],
+    "mask": "cloud_score_plus_cs_cdf_0.60_and_SCL"
+  },
+  "classification": {
+    "source": [
+      "ESA WorldCover v200 2021",
+      "ESA WorldCereal 2021 MODELS v100"
+    ],
+    "confidence_threshold": 60,
+    "raw_and_display_preserved": true
+  },
+  "labels_visible": {
+    "height_source": "Fixed visual preset - Not field-measured",
+    "boundary_source": "AI-derived field segmentation - Not a cadastral or ownership boundary"
+  }
+}

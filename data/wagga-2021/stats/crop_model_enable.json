@@ -1,0 +1,23 @@
+{
+  "Winter cereals": {
+    "available_over_aoi": true,
+    "confident_area_km2": 92.169,
+    "median_confidence": 82.04219838205147,
+    "dedicated_3d_model": true,
+    "in_legend": true
+  },
+  "Spring cereals": {
+    "available_over_aoi": false,
+    "confident_area_km2": 0.0,
+    "median_confidence": 0,
+    "dedicated_3d_model": false,
+    "in_legend": false
+  },
+  "Maize": {
+    "available_over_aoi": true,
+    "confident_area_km2": 0.299,
+    "median_confidence": 97.11790533023932,
+    "dedicated_3d_model": false,
+    "in_legend": true
+  }
+}

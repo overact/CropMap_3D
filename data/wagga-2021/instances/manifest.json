@@ -1,0 +1,523 @@
+{
+  "focusArea": {
+    "blockRow": 3,
+    "blockCol": 8,
+    "west": 545000,
+    "north": 6128000,
+    "sizeM": 2000
+  },
+  "recordBytes": 20,
+  "fields": [
+    "localX",
+    "localZ",
+    "groundY",
+    "rotY",
+    "scale"
+  ],
+  "tileSizeM": 5000,
+  "totalInstances": 215941,
+  "perGroup": {
+    "broadleaf": 70648,
+    "cereal": 66130,
+    "grass": 75167,
+    "tree": 3996
+  },
+  "note": "one instance = visual cluster, not a real plant; deterministic seed 20210810; dense focus area + AOI-wide sparse far-field baseline (amendment 2025-08)",
+  "tiles": {
+    "broadleaf/tile_0_0.bin.zlib": {
+      "instances": 3344,
+      "tileRow": 0,
+      "tileCol": 0
+    },
+    "broadleaf/tile_0_1.bin.zlib": {
+      "instances": 2584,
+      "tileRow": 0,
+      "tileCol": 1
+    },
+    "broadleaf/tile_0_2.bin.zlib": {
+      "instances": 5107,
+      "tileRow": 0,
+      "tileCol": 2
+    },
+    "broadleaf/tile_0_3.bin.zlib": {
+      "instances": 4277,
+      "tileRow": 0,
+      "tileCol": 3
+    },
+    "broadleaf/tile_0_4.bin.zlib": {
+      "instances": 1766,
+      "tileRow": 0,
+      "tileCol": 4
+    },
+    "broadleaf/tile_1_0.bin.zlib": {
+      "instances": 3017,
+      "tileRow": 1,
+      "tileCol": 0
+    },
+    "broadleaf/tile_1_1.bin.zlib": {
+      "instances": 2937,
+      "tileRow": 1,
+      "tileCol": 1
+    },
+    "broadleaf/tile_1_2.bin.zlib": {
+      "instances": 7645,
+      "tileRow": 1,
+      "tileCol": 2
+    },
+    "broadleaf/tile_1_3.bin.zlib": {
+      "instances": 23759,
+      "tileRow": 1,
+      "tileCol": 3
+    },
+    "broadleaf/tile_1_4.bin.zlib": {
+      "instances": 1189,
+      "tileRow": 1,
+      "tileCol": 4
+    },
+    "broadleaf/tile_2_0.bin.zlib": {
+      "instances": 2646,
+      "tileRow": 2,
+      "tileCol": 0
+    },
+    "broadleaf/tile_2_1.bin.zlib": {
+      "instances": 2413,
+      "tileRow": 2,
+      "tileCol": 1
+    },
+    "broadleaf/tile_2_2.bin.zlib": {
+      "instances": 3105,
+      "tileRow": 2,
+      "tileCol": 2
+    },
+    "broadleaf/tile_2_3.bin.zlib": {
+      "instances": 1131,
+      "tileRow": 2,
+      "tileCol": 3
+    },
+    "broadleaf/tile_2_4.bin.zlib": {
+      "instances": 4,
+      "tileRow": 2,
+      "tileCol": 4
+    },
+    "broadleaf/tile_3_0.bin.zlib": {
+      "instances": 643,
+      "tileRow": 3,
+      "tileCol": 0
+    },
+    "broadleaf/tile_3_1.bin.zlib": {
+      "instances": 333,
+      "tileRow": 3,
+      "tileCol": 1
+    },
+    "broadleaf/tile_3_2.bin.zlib": {
+      "instances": 1129,
+      "tileRow": 3,
+      "tileCol": 2
+    },
+    "broadleaf/tile_3_3.bin.zlib": {
+      "instances": 1110,
+      "tileRow": 3,
+      "tileCol": 3
+    },
+    "broadleaf/tile_3_4.bin.zlib": {
+      "instances": 216,
+      "tileRow": 3,
+      "tileCol": 4
+    },
+    "broadleaf/tile_4_1.bin.zlib": {
+      "instances": 58,
+      "tileRow": 4,
+      "tileCol": 1
+    },
+    "broadleaf/tile_4_2.bin.zlib": {
+      "instances": 1089,
+      "tileRow": 4,
+      "tileCol": 2
+    },
+    "broadleaf/tile_4_3.bin.zlib": {
+      "instances": 696,
+      "tileRow": 4,
+      "tileCol": 3
+    },
+    "broadleaf/tile_4_4.bin.zlib": {
+      "instances": 450,
+      "tileRow": 4,
+      "tileCol": 4
+    },
+    "cereal/tile_0_0.bin.zlib": {
+      "instances": 4852,
+      "tileRow": 0,
+      "tileCol": 0
+    },
+    "cereal/tile_0_1.bin.zlib": {
+      "instances": 5824,
+      "tileRow": 0,
+      "tileCol": 1
+    },
+    "cereal/tile_0_2.bin.zlib": {
+      "instances": 3898,
+      "tileRow": 0,
+      "tileCol": 2
+    },
+    "cereal/tile_0_3.bin.zlib": {
+      "instances": 4037,
+      "tileRow": 0,
+      "tileCol": 3
+    },
+    "cereal/tile_0_4.bin.zlib": {
+      "instances": 667,
+      "tileRow": 0,
+      "tileCol": 4
+    },
+    "cereal/tile_1_0.bin.zlib": {
+      "instances": 4680,
+      "tileRow": 1,
+      "tileCol": 0
+    },
+    "cereal/tile_1_1.bin.zlib": {
+      "instances": 6371,
+      "tileRow": 1,
+      "tileCol": 1
+    },
+    "cereal/tile_1_2.bin.zlib": {
+      "instances": 3079,
+      "tileRow": 1,
+      "tileCol": 2
+    },
+    "cereal/tile_1_3.bin.zlib": {
+      "instances": 13869,
+      "tileRow": 1,
+      "tileCol": 3
+    },
+    "cereal/tile_1_4.bin.zlib": {
+      "instances": 1123,
+      "tileRow": 1,
+      "tileCol": 4
+    },
+    "cereal/tile_2_0.bin.zlib": {
+      "instances": 3569,
+      "tileRow": 2,
+      "tileCol": 0
+    },
+    "cereal/tile_2_1.bin.zlib": {
+      "instances": 3753,
+      "tileRow": 2,
+      "tileCol": 1
+    },
+    "cereal/tile_2_2.bin.zlib": {
+      "instances": 3722,
+      "tileRow": 2,
+      "tileCol": 2
+    },
+    "cereal/tile_2_3.bin.zlib": {
+      "instances": 935,
+      "tileRow": 2,
+      "tileCol": 3
+    },
+    "cereal/tile_2_4.bin.zlib": {
+      "instances": 69,
+      "tileRow": 2,
+      "tileCol": 4
+    },
+    "cereal/tile_3_0.bin.zlib": {
+      "instances": 213,
+      "tileRow": 3,
+      "tileCol": 0
+    },
+    "cereal/tile_3_1.bin.zlib": {
+      "instances": 304,
+      "tileRow": 3,
+      "tileCol": 1
+    },
+    "cereal/tile_3_2.bin.zlib": {
+      "instances": 1084,
+      "tileRow": 3,
+      "tileCol": 2
+    },
+    "cereal/tile_3_3.bin.zlib": {
+      "instances": 862,
+      "tileRow": 3,
+      "tileCol": 3
+    },
+    "cereal/tile_3_4.bin.zlib": {
+      "instances": 448,
+      "tileRow": 3,
+      "tileCol": 4
+    },
+    "cereal/tile_4_0.bin.zlib": {
+      "instances": 22,
+      "tileRow": 4,
+      "tileCol": 0
+    },
+    "cereal/tile_4_1.bin.zlib": {
+      "instances": 317,
+      "tileRow": 4,
+      "tileCol": 1
+    },
+    "cereal/tile_4_2.bin.zlib": {
+      "instances": 942,
+      "tileRow": 4,
+      "tileCol": 2
+    },
+    "cereal/tile_4_3.bin.zlib": {
+      "instances": 1192,
+      "tileRow": 4,
+      "tileCol": 3
+    },
+    "cereal/tile_4_4.bin.zlib": {
+      "instances": 298,
+      "tileRow": 4,
+      "tileCol": 4
+    },
+    "grass/tile_0_0.bin.zlib": {
+      "instances": 1397,
+      "tileRow": 0,
+      "tileCol": 0
+    },
+    "grass/tile_0_1.bin.zlib": {
+      "instances": 1221,
+      "tileRow": 0,
+      "tileCol": 1
+    },
+    "grass/tile_0_2.bin.zlib": {
+      "instances": 1225,
+      "tileRow": 0,
+      "tileCol": 2
+    },
+    "grass/tile_0_3.bin.zlib": {
+      "instances": 1523,
+      "tileRow": 0,
+      "tileCol": 3
+    },
+    "grass/tile_0_4.bin.zlib": {
+      "instances": 4093,
+      "tileRow": 0,
+      "tileCol": 4
+    },
+    "grass/tile_1_0.bin.zlib": {
+      "instances": 2140,
+      "tileRow": 1,
+      "tileCol": 0
+    },
+    "grass/tile_1_1.bin.zlib": {
+      "instances": 1228,
+      "tileRow": 1,
+      "tileCol": 1
+    },
+    "grass/tile_1_2.bin.zlib": {
+      "instances": 1225,
+      "tileRow": 1,
+      "tileCol": 2
+    },
+    "grass/tile_1_3.bin.zlib": {
+      "instances": 3368,
+      "tileRow": 1,
+      "tileCol": 3
+    },
+    "grass/tile_1_4.bin.zlib": {
+      "instances": 4603,
+      "tileRow": 1,
+      "tileCol": 4
+    },
+    "grass/tile_2_0.bin.zlib": {
+      "instances": 2090,
+      "tileRow": 2,
+      "tileCol": 0
+    },
+    "grass/tile_2_1.bin.zlib": {
+      "instances": 2703,
+      "tileRow": 2,
+      "tileCol": 1
+    },
+    "grass/tile_2_2.bin.zlib": {
+      "instances": 2331,
+      "tileRow": 2,
+      "tileCol": 2
+    },
+    "grass/tile_2_3.bin.zlib": {
+      "instances": 4565,
+      "tileRow": 2,
+      "tileCol": 3
+    },
+    "grass/tile_2_4.bin.zlib": {
+      "instances": 5741,
+      "tileRow": 2,
+      "tileCol": 4
+    },
+    "grass/tile_3_0.bin.zlib": {
+      "instances": 2762,
+      "tileRow": 3,
+      "tileCol": 0
+    },
+    "grass/tile_3_1.bin.zlib": {
+      "instances": 3885,
+      "tileRow": 3,
+      "tileCol": 1
+    },
+    "grass/tile_3_2.bin.zlib": {
+      "instances": 3109,
+      "tileRow": 3,
+      "tileCol": 2
+    },
+    "grass/tile_3_3.bin.zlib": {
+      "instances": 3813,
+      "tileRow": 3,
+      "tileCol": 3
+    },
+    "grass/tile_3_4.bin.zlib": {
+      "instances": 5018,
+      "tileRow": 3,
+      "tileCol": 4
+    },
+    "grass/tile_4_0.bin.zlib": {
+      "instances": 1669,
+      "tileRow": 4,
+      "tileCol": 0
+    },
+    "grass/tile_4_1.bin.zlib": {
+      "instances": 3215,
+      "tileRow": 4,
+      "tileCol": 1
+    },
+    "grass/tile_4_2.bin.zlib": {
+      "instances": 3543,
+      "tileRow": 4,
+      "tileCol": 2
+    },
+    "grass/tile_4_3.bin.zlib": {
+      "instances": 4303,
+      "tileRow": 4,
+      "tileCol": 3
+    },
+    "grass/tile_4_4.bin.zlib": {
+      "instances": 4397,
+      "tileRow": 4,
+      "tileCol": 4
+    },
+    "tree/tile_0_0.bin.zlib": {
+      "instances": 18,
+      "tileRow": 0,
+      "tileCol": 0
+    },
+    "tree/tile_0_1.bin.zlib": {
+      "instances": 46,
+      "tileRow": 0,
+      "tileCol": 1
+    },
+    "tree/tile_0_2.bin.zlib": {
+      "instances": 108,
+      "tileRow": 0,
+      "tileCol": 2
+    },
+    "tree/tile_0_3.bin.zlib": {
+      "instances": 35,
+      "tileRow": 0,
+      "tileCol": 3
+    },
+    "tree/tile_0_4.bin.zlib": {
+      "instances": 37,
+      "tileRow": 0,
+      "tileCol": 4
+    },
+    "tree/tile_1_0.bin.zlib": {
+      "instances": 55,
+      "tileRow": 1,
+      "tileCol": 0
+    },
+    "tree/tile_1_1.bin.zlib": {
+      "instances": 85,
+      "tileRow": 1,
+      "tileCol": 1
+    },
+    "tree/tile_1_2.bin.zlib": {
+      "instances": 58,
+      "tileRow": 1,
+      "tileCol": 2
+    },
+    "tree/tile_1_3.bin.zlib": {
+      "instances": 27,
+      "tileRow": 1,
+      "tileCol": 3
+    },
+    "tree/tile_1_4.bin.zlib": {
+      "instances": 77,
+      "tileRow": 1,
+      "tileCol": 4
+    },
+    "tree/tile_2_0.bin.zlib": {
+      "instances": 141,
+      "tileRow": 2,
+      "tileCol": 0
+    },
+    "tree/tile_2_1.bin.zlib": {
+      "instances": 81,
+      "tileRow": 2,
+      "tileCol": 1
+    },
+    "tree/tile_2_2.bin.zlib": {
+      "instances": 63,
+      "tileRow": 2,
+      "tileCol": 2
+    },
+    "tree/tile_2_3.bin.zlib": {
+      "instances": 106,
+      "tileRow": 2,
+      "tileCol": 3
+    },
+    "tree/tile_2_4.bin.zlib": {
+      "instances": 133,
+      "tileRow": 2,
+      "tileCol": 4
+    },
+    "tree/tile_3_0.bin.zlib": {
+      "instances": 336,
+      "tileRow": 3,
+      "tileCol": 0
+    },
+    "tree/tile_3_1.bin.zlib": {
+      "instances": 353,
+      "tileRow": 3,
+      "tileCol": 1
+    },
+    "tree/tile_3_2.bin.zlib": {
+      "instances": 257,
+      "tileRow": 3,
+      "tileCol": 2
+    },
+    "tree/tile_3_3.bin.zlib": {
+      "instances": 272,
+      "tileRow": 3,
+      "tileCol": 3
+    },
+    "tree/tile_3_4.bin.zlib": {
+      "instances": 133,
+      "tileRow": 3,
+      "tileCol": 4
+    },
+    "tree/tile_4_0.bin.zlib": {
+      "instances": 454,
+      "tileRow": 4,
+      "tileCol": 0
+    },
+    "tree/tile_4_1.bin.zlib": {
+      "instances": 394,
+      "tileRow": 4,
+      "tileCol": 1
+    },
+    "tree/tile_4_2.bin.zlib": {
+      "instances": 177,
+      "tileRow": 4,
+      "tileCol": 2
+    },
+    "tree/tile_4_3.bin.zlib": {
+      "instances": 242,
+      "tileRow": 4,
+      "tileCol": 3
+    },
+    "tree/tile_4_4.bin.zlib": {
+      "instances": 308,
+      "tileRow": 4,
+      "tileCol": 4
+    }
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "terrain": [
+    "(c) Commonwealth of Australia (Geoscience Australia) - Australian 5m SRS DEM (CC-BY 4.0)",
+    "(c) Commonwealth of Australia (Geoscience Australia) - DEM of Australia derived from LiDAR 5m Grid, CC-BY 4.0",
+    "(c) State of New South Wales (NSW Spatial Services / DFSI) - NSW 5m Elevation, CC-BY 4.0"
+  ],
+  "sentinel2": [
+    "Copernicus Sentinel data 2021 processed by ESA (via Google Earth Engine)"
+  ],
+  "landcover": [
+    "(c) ESA WorldCover project / ESA 2021 v200 (CC-BY 4.0)"
+  ],
+  "cropland": [
+    "(c) ESA WorldCereal project 2021 (CC-BY 4.0)"
+  ],
+  "embedding": [
+    "Google Satellite Embedding V1 ANNUAL (Earth Engine catalog terms)"
+  ],
+  "note": "See docs/data-lineage.md for full provenance."
+}
