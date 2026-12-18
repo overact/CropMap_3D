@@ -6,7 +6,8 @@
  *   - LOW_POWER forbids lod05 terrain (gates.lod05 = false — a boolean gate
  *     the terrain layer consults before building/steaming lod05 tiles),
  *   - DPR cap 1.0 (STANDARD: 1.5),
- *   - material variant 'precomposed-basic' (STANDARD: 'overlay-shader').
+ *   - material variant 'overlay-shader' (the precomposed LOW_POWER material
+ *     path is not implemented yet; do not claim it until it exists).
  *
  * AUTO resolves through CapabilityDetector.detectDeviceProfile(). The class
  * is Node-testable: the detector and storage are injectable, and DOM globals
@@ -77,7 +78,7 @@ function stateFor(requested: RenderProfile, resolved: ResolvedProfile): RenderPr
     resolved,
     gates: { lod05: !lowPower },
     dprCap: lowPower ? 1.0 : 1.5,
-    materialVariant: lowPower ? 'precomposed-basic' : 'overlay-shader',
+    materialVariant: 'overlay-shader',
   };
 }
 

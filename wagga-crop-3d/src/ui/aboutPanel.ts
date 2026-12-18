@@ -35,7 +35,8 @@ const METHODOLOGY_SUMMARY =
   'Wagga, NSW (EPSG:7855 / GDA2020 MGA zone 55). Display classes are the ' +
   'harmonised ids stored in the thematic R byte; WorldCereal confidence is ' +
   'kept in G; WorldCover ids in B; the raw temporary-crop detection flag in ' +
-  'A bit0. Terrain is the Australian 5 m SRS DEM resampled to the 10 m grid. ' +
+  'A bit0. Terrain is a 5 m bare-earth DTM (Geoscience Australia LiDAR + ' +
+  'NSW 5 m elevation fill). ' +
   'Crop heights are fixed visual presets per class — they are not field ' +
   'measurements.';
 

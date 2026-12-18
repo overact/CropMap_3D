@@ -228,6 +228,30 @@ function standBladeGeometry(
   return addVertexColor(geometry, color);
 }
 
+/**
+ * Far-marker silhouette: a single flat tapered quad (2 triangles). Two
+ * crossed quads per marker = 4 triangles instead of the previous 8, halving
+ * the vertex workload for the AOI-wide 72k-marker layer. At overview and
+ * crop-focus altitudes the difference is sub-pixel; near blades keep the
+ * detailed stand geometry.
+ */
+function markerBladeGeometry(height: number, width: number, color: number): THREE.BufferGeometry {
+  const w0 = width * 0.5;
+  const w1 = width * 0.28;
+  const positions = new Float32Array([
+    -w0, 0, 0,
+    w0, 0, 0,
+    w1, height, 0,
+    -w0, 0, 0,
+    w1, height, 0,
+    -w1, height, 0,
+  ]);
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+  geometry.computeVertexNormals();
+  return addVertexColor(geometry, color);
+}
+
 // ---------------------------------------------------------------------------
 // Detailed cluster geometry (catalogue + very close range)
 // ---------------------------------------------------------------------------
@@ -666,9 +690,9 @@ function standBuilder(group: CropGroup, lowPower: boolean): THREE.BufferGeometry
 }
 
 /**
- * Far distribution marker: two crossed blades with the class's proportions
- * and hue (8 triangles for crops; tree reuses its sparse 40-tri stand). Cheap
- * enough to draw the AOI-wide baseline densely at every altitude.
+ * Far distribution marker: two crossed flat quads with the class's
+ * proportions and hue (4 triangles for crops; tree reuses its sparse stand).
+ * Cheap enough to draw the AOI-wide baseline densely at every altitude.
  */
 function markerBuilder(group: CropGroup, lowPower: boolean): THREE.BufferGeometry {
   if (group === "tree") return treeStand(lowPower);
@@ -700,7 +724,7 @@ function markerBuilder(group: CropGroup, lowPower: boolean): THREE.BufferGeometr
   };
   const parts: THREE.BufferGeometry[] = [];
   recipes[group].forEach((recipe, index) => {
-    const blade = standBladeGeometry(recipe.height, recipe.width, recipe.bend, recipe.color);
+    const blade = markerBladeGeometry(recipe.height, recipe.width, recipe.color);
     blade.rotateY(index * Math.PI / 2 + 0.35);
     blade.translate(
       Math.cos(index * 1.9) * 0.08,

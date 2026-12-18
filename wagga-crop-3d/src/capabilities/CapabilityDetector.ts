@@ -33,6 +33,12 @@ const MOBILE_GPU_PATTERNS: readonly RegExp[] = [
   /vivante/i,
 ];
 
+/** Common desktop integrated GPUs that should not force high-performance. */
+const INTEGRATED_GPU_PATTERNS: readonly RegExp[] = [
+  /intel.*(?:hd|uhd|iris).*graphics/i,
+  /radeon(?:\(tm\))?\s+graphics/i,
+];
+
 /**
  * Probe for a WebGL 2 context on an offscreen (not-in-DOM) canvas.
  *
@@ -86,6 +92,7 @@ export function detectDeviceProfile(capability?: WebGL2Capability): ResolvedProf
 
   const isSoftwareRenderer = SOFTWARE_RENDERER_PATTERNS.some((pattern) => pattern.test(renderer));
   const isMobileGpu = MOBILE_GPU_PATTERNS.some((pattern) => pattern.test(renderer));
+  const isIntegratedGpu = INTEGRATED_GPU_PATTERNS.some((pattern) => pattern.test(renderer));
 
   const devicePixelRatio = typeof window !== 'undefined' ? window.devicePixelRatio : 1;
   const hardwareConcurrency =
@@ -98,6 +105,7 @@ export function detectDeviceProfile(capability?: WebGL2Capability): ResolvedProf
     (caps.maxTextureSize > 0 && caps.maxTextureSize < 4096) ||
     isSoftwareRenderer ||
     isMobileGpu ||
+    isIntegratedGpu ||
     (hardwareConcurrency <= 4 && devicePixelRatio > 2);
 
   return lowPower ? 'LOW_POWER' : 'STANDARD';

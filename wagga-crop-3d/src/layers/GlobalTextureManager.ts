@@ -1,11 +1,12 @@
 /**
  * Global texture loading + the shared classification overlay render paths.
  *
- * - Loads the three global textures for the thematic year with the correct
- *   colour spaces: s2_rgb_2021.webp + s2_rgb_hillshade_2021.webp as sRGB,
- *   thematic_2021.png as raw data (NoColorSpace, NEAREST, no mipmaps).
- * - Decodes thematic_2021.png once into a CPU-side Uint8ClampedArray so
- *   picking / the inspector can sample data without GPU readback.
+ * - Loads the base RGB texture eagerly; the optional hillshade, raw-class and
+ *   thematic layers are fetched only when the corresponding view is selected.
+ *   sRGB textures use sRGB colour space; data rasters use NoColorSpace,
+ *   NEAREST filtering and no mipmaps.
+ * - Decodes each PNG once: the same RGBA buffer feeds both the CPU-side
+ *   Uint8ClampedArray (picking / inspector) and the GPU DataTexture.
  * - makeClassificationOverlayMaterial(): the ready-to-use shader material the
  *   terrain layer applies to its meshes (base RGB or RGB+hillshade, overlay
  *   mixed by class colour LUT + opacity + optional confidence modulation).
@@ -40,14 +41,6 @@ export interface GlobalTextures {
   raw: THREE.Texture | null;
 }
 
-/**
- * Decoded CPU copy of a raster plus the ImageBitmap/canvas it came from, so
- * the 2D compositor can reuse it without a second decode.
- */
-export interface DecodedImageData extends ThematicImageData {
-  source: CanvasImageSource;
-}
-
 export interface GlobalTextureManagerOptions {
   /** Base URL ending in '/'; defaults to <BASE_URL>data/wagga-<year>/textures/. */
   baseUrl?: string;
@@ -63,20 +56,20 @@ export interface GlobalTextureManagerOptions {
  */
 export class GlobalTextureManager {
   readonly rgb: Promise<THREE.Texture>;
-  readonly hillshade: Promise<THREE.Texture>;
   readonly thematic: Promise<THREE.Texture>;
-  /** Resolves null when crop_class_raw_2021.png cannot be loaded. */
-  readonly raw: Promise<THREE.Texture | null>;
 
   /** Decoded RGBA8 copy of thematic_2021.png (2500x2500, one px = 10 m). */
   readonly thematicImageData: Promise<ThematicImageData>;
-  /** Decoded copy of crop_class_raw_2021.png; null when unavailable. */
-  readonly rawImageData: Promise<ThematicImageData | null>;
 
   private readonly baseUrl: string;
   private readonly anisotropy: number;
   private readonly loader: THREE.TextureLoader;
   private disposed = false;
+  private hillshadePromise: Promise<THREE.Texture> | null = null;
+  private rawPromise: Promise<{
+    texture: THREE.DataTexture;
+    image: ThematicImageData;
+  } | null> | null = null;
 
   constructor(options: GlobalTextureManagerOptions = {}) {
     const year = options.year ?? CLASSIFICATION_YEAR;
@@ -86,38 +79,47 @@ export class GlobalTextureManager {
     this.loader.setCrossOrigin('anonymous');
 
     this.rgb = this.loadColorTexture(this.url('s2_rgb_2021.webp'));
-    this.hillshade = this.loadColorTexture(this.url('s2_rgb_hillshade_2021.webp'));
-    this.thematic = this.loadDataTexture(this.url('thematic_2021.png'), {
-      mipmaps: false,
-    }).then((texture) => {
-      if (!texture) {
-        throw new Error(`thematic_2021.png could not be loaded`);
-      }
-      return texture;
+    // Decode the thematic PNG once; the same bytes feed CPU picking and the
+    // GPU overlay texture.
+    const thematic = this.loadDecodedPng(this.url('thematic_2021.png'), {
+      optional: false,
     });
-    // Raw crop classes are optional: a missing file resolves to null.
-    this.raw = this.loadDataTexture(this.url('crop_class_raw_2021.png'), {
-      mipmaps: false,
-      optional: true,
-    });
-
-    this.thematicImageData = this.decodePngToImageData(this.url('thematic_2021.png')).then(
-      (img) => img as ThematicImageData,
-    );
-    this.rawImageData = this.decodePngToImageData(this.url('crop_class_raw_2021.png'), {
-      optional: true,
-    }).then((img) => img as ThematicImageData | null);
+    this.thematicImageData = thematic.then((decoded) => decoded.image);
+    this.thematic = thematic.then((decoded) => decoded.texture);
   }
 
-  /** Convenience: await every texture at once. */
+  /** Convenience: await every texture at once (triggers the lazy loads). */
   async loadAll(): Promise<GlobalTextures> {
     const [rgb, hillshade, thematic, raw] = await Promise.all([
       this.rgb,
-      this.hillshade,
+      this.ensureHillshade(),
       this.thematic,
-      this.raw,
+      this.ensureRaw().then((entry) => entry?.texture ?? null),
     ]);
     return { rgb, hillshade, thematic, raw };
+  }
+
+  /** Loads the RGB+hillshade base texture on demand. */
+  ensureHillshade(): Promise<THREE.Texture> {
+    if (!this.hillshadePromise) {
+      this.hillshadePromise = this.loadColorTexture(
+        this.url('s2_rgb_hillshade_2021.webp'),
+      );
+    }
+    return this.hillshadePromise;
+  }
+
+  /**
+   * Loads crop_class_raw_2021.png on demand (raw view / raw inspector).
+   * Resolves null when the optional asset is missing.
+   */
+  ensureRaw(): Promise<{ texture: THREE.DataTexture; image: ThematicImageData } | null> {
+    if (!this.rawPromise) {
+      this.rawPromise = this.loadDecodedPng(this.url('crop_class_raw_2021.png'), {
+        optional: true,
+      }).catch(() => null);
+    }
+    return this.rawPromise;
   }
 
   url(file: string): string {
@@ -134,9 +136,9 @@ export class GlobalTextureManager {
       texture?.dispose();
     };
     this.rgb.then(disposeTexture, () => undefined);
-    this.hillshade.then(disposeTexture, () => undefined);
     this.thematic.then(disposeTexture, () => undefined);
-    this.raw.then(disposeTexture, () => undefined);
+    this.hillshadePromise?.then(disposeTexture, () => undefined);
+    this.rawPromise?.then((entry) => entry?.texture.dispose(), () => undefined);
   }
 
   private loadColorTexture(url: string): Promise<THREE.Texture> {
@@ -152,28 +154,62 @@ export class GlobalTextureManager {
     });
   }
 
-  private loadDataTexture(
-    url: string,
-    opts: { mipmaps: boolean; optional?: boolean },
-  ): Promise<THREE.Texture | null> {
-    return this.loader.loadAsync(url).then(
-      (texture) => {
-        // Raw data: no colour-space conversion, NEAREST sampling, no mips.
-        texture.colorSpace = THREE.NoColorSpace;
-        texture.magFilter = THREE.NearestFilter;
-        texture.minFilter = opts.mipmaps ? THREE.LinearMipmapLinearFilter : THREE.NearestFilter;
-        texture.generateMipmaps = opts.mipmaps;
-        texture.wrapS = THREE.ClampToEdgeWrapping;
-        texture.wrapT = THREE.ClampToEdgeWrapping;
-        return texture;
-      },
-      (error) => {
-        if (opts.optional) {
-          return null;
-        }
-        throw error;
-      },
+  private createDataTexture(image: ThematicImageData): THREE.DataTexture {
+    const bytes = new Uint8Array(
+      image.data.buffer,
+      image.data.byteOffset,
+      image.data.byteLength,
     );
+    const texture = new THREE.DataTexture(
+      bytes,
+      image.width,
+      image.height,
+      THREE.RGBAFormat,
+      THREE.UnsignedByteType,
+    );
+    // Decoded PNG rows are top-down; the terrain UVs put the AOI north edge
+    // at v=1, matching an image texture's default flipY behaviour.
+    texture.flipY = true;
+    texture.colorSpace = THREE.NoColorSpace;
+    texture.magFilter = THREE.NearestFilter;
+    texture.minFilter = THREE.NearestFilter;
+    texture.generateMipmaps = false;
+    texture.wrapS = THREE.ClampToEdgeWrapping;
+    texture.wrapT = THREE.ClampToEdgeWrapping;
+    texture.needsUpdate = true;
+    return texture;
+  }
+
+  /**
+   * Fetches a PNG once, decodes it losslessly, and builds both the CPU image
+   * data and the GPU DataTexture from the same buffer.
+   */
+  private async loadDecodedPng(
+    url: string,
+    opts: { optional: boolean },
+  ): Promise<{ image: ThematicImageData; texture: THREE.DataTexture }> {
+    try {
+      const response = await fetch(url);
+      if (!response.ok) {
+        if (opts.optional) {
+          throw new Error(`HTTP ${response.status} for ${url}`);
+        }
+        throw new Error(`HTTP ${response.status} for ${url}`);
+      }
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      const image = isPng(bytes)
+        ? await decodePngBytes(bytes)
+        : await decodeViaCanvas(bytes, url);
+      return {
+        image: { data: image.data, width: image.width, height: image.height },
+        texture: this.createDataTexture(image),
+      };
+    } catch (error) {
+      if (opts.optional) {
+        throw error;
+      }
+      throw error;
+    }
   }
 
   /**
@@ -209,41 +245,6 @@ export class GlobalTextureManager {
     }
   }
 
-  /**
-   * Fetches a raster URL once and returns both a THREE.Texture (colour space
-   * + filtering per the data contract) and its decoded pixels. Used where the
-   * same image must feed the GPU path and the 2D compositor.
-   */
-  async loadWithDataTexture(
-    url: string,
-    opts: { srgb: boolean; mipmaps: boolean; optional?: boolean },
-  ): Promise<{ texture: THREE.Texture | null; image: ThematicImageData | null }> {
-    try {
-      const response = await fetch(url);
-      if (!response.ok) {
-        if (opts.optional) {
-          return { texture: null, image: null };
-        }
-        throw new Error(`HTTP ${response.status} for ${url}`);
-      }
-      const blob = await response.blob();
-      const image = await decodeBlobToImageData(blob);
-      const texture = new THREE.Texture(image.source as CanvasImageSource);
-      texture.colorSpace = opts.srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-      texture.magFilter = THREE.NearestFilter;
-      texture.minFilter = THREE.NearestFilter;
-      texture.generateMipmaps = false;
-      texture.wrapS = THREE.ClampToEdgeWrapping;
-      texture.wrapT = THREE.ClampToEdgeWrapping;
-      texture.needsUpdate = true;
-      return { texture, image };
-    } catch (error) {
-      if (opts.optional) {
-        return { texture: null, image: null };
-      }
-      throw error;
-    }
-  }
 }
 
 function loadImageElement(url: string): Promise<HTMLImageElement> {
@@ -281,38 +282,6 @@ async function decodeViaCanvas(bytes: Uint8Array, url: string): Promise<Thematic
   } finally {
     URL.revokeObjectURL(objectUrl);
   }
-}
-
-async function decodeBlobToImageData(blob: Blob): Promise<DecodedImageData> {
-  let width = 0;
-  let height = 0;
-  let source: CanvasImageSource;
-  if (typeof createImageBitmap === 'function') {
-    const bitmap = await createImageBitmap(blob);
-    width = bitmap.width;
-    height = bitmap.height;
-    source = bitmap;
-  } else {
-    const objectUrl = URL.createObjectURL(blob);
-    try {
-      const img = await loadImageElement(objectUrl);
-      width = img.naturalWidth;
-      height = img.naturalHeight;
-      source = img;
-    } finally {
-      URL.revokeObjectURL(objectUrl);
-    }
-  }
-  const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  const ctx = canvas.getContext('2d', { willReadFrequently: true });
-  if (!ctx) {
-    throw new Error('2D canvas context unavailable for image decode');
-  }
-  ctx.drawImage(source, 0, 0);
-  const data = ctx.getImageData(0, 0, width, height).data;
-  return { data, width, height, source };
 }
 
 /* ------------------------------------------------------------------------ */

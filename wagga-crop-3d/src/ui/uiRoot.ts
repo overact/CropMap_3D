@@ -198,6 +198,13 @@ export function mountDataLayerUi(options: DataLayerUiOptions): DataLayerUi {
   );
   panel.root.id = 'wc-panel-main';
 
+  // On narrow viewports the panel covers the map; start collapsed so the
+  // scene stays visible and the toggle button is reachable.
+  if (typeof window !== 'undefined' && window.matchMedia('(max-width: 720px)').matches) {
+    panel.root.classList.add('is-mobile-hidden');
+    panelToggle.setAttribute('aria-expanded', 'false');
+  }
+
   panelToggle.addEventListener('click', () => {
     const hidden = panel.root.classList.toggle('is-mobile-hidden');
     panelToggle.setAttribute('aria-expanded', String(!hidden));

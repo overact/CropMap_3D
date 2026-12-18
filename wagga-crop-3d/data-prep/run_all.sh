@@ -30,10 +30,9 @@ $PY build_terrain_pyramid.py
 $PY build_textures.py
 $PY generate_reports.py
 
-echo "== 5. fields / canopy / instances =="
+echo "== 5. fields / instances =="
 $PY run_ftw_fields.py || true
 $PY build_crop_instances.py
-$PY build_canopy_patches.py
 $PY build_instance_placements.py
 
 echo "== 6. optional-track audits =="

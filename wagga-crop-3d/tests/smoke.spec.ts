@@ -1,5 +1,12 @@
 import { expect, test } from "@playwright/test";
 
+async function openPanelDetails(page: import("@playwright/test").Page, title: string) {
+  const details = page.locator("details.wc-details").filter({ hasText: title }).first();
+  if (!(await details.evaluate((el) => (el as HTMLDetailsElement).open))) {
+    await details.locator("summary").click();
+  }
+}
+
 test.describe("wagga-crop-3d smoke", () => {
   test("app loads with data and visible mandatory labels", async ({ page }) => {
     await page.goto("/");
@@ -43,16 +50,127 @@ test.describe("wagga-crop-3d smoke", () => {
     expect(state.target[2]).toBeCloseTo(-1500, -1);
   });
 
+  test("camera presets stay above terrain and clear ridges", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.locator("#app canvas")).toBeVisible({ timeout: 30_000 });
+    await page.waitForFunction(
+      () => (window as unknown as { __waggaReady?: boolean }).__waggaReady === true,
+      undefined,
+      { timeout: 60_000 },
+    );
+    for (const id of [
+      "preset-overview",
+      "preset-city",
+      "preset-cropdiversity",
+      "preset-field",
+      "preset-closeup",
+      "preset-qa",
+    ]) {
+      await page.getByTestId(id).click();
+      await page.waitForFunction(
+        () =>
+          !(window as unknown as { __waggaDebug: { app: { presets: { isAnimating(): boolean } } } })
+            .__waggaDebug.app.presets.isAnimating(),
+        undefined,
+        { timeout: 30_000 },
+      );
+      const clearance = await page.evaluate(() => {
+        const d = window as unknown as {
+          __waggaDebug: {
+            camera: { position: { x: number; y: number; z: number } };
+            controls: { target: { x: number; y: number; z: number } };
+            app: {
+              terrain: {
+                object: { scale: { y: number } };
+                sampleHeight(x: number, z: number): number | undefined;
+              };
+            };
+          };
+        };
+        const cam = d.__waggaDebug.camera.position;
+        const target = d.__waggaDebug.controls.target;
+        const terrain = d.__waggaDebug.app.terrain;
+        const groundAt = (x: number, z: number): number | null => {
+          const h = terrain.sampleHeight(x, z);
+          return h === undefined ? null : h * terrain.object.scale.y;
+        };
+        const camGround = groundAt(cam.x, cam.z);
+        const targetGround = groundAt(target.x, target.z);
+        let rayMin = Infinity;
+        for (let i = 1; i <= 20; i += 1) {
+          const t = i / 20;
+          const x = cam.x + (target.x - cam.x) * t;
+          const z = cam.z + (target.z - cam.z) * t;
+          const ground = groundAt(x, z);
+          if (ground === null) continue;
+          const rayY = cam.y + (target.y - cam.y) * t;
+          rayMin = Math.min(rayMin, rayY - ground);
+        }
+        return {
+          camClearance: camGround === null ? null : cam.y - camGround,
+          targetClearance: targetGround === null ? null : target.y - targetGround,
+          rayMin,
+        };
+      });
+      if (clearance.camClearance !== null) {
+        expect(clearance.camClearance).toBeGreaterThan(0);
+      }
+      if (clearance.targetClearance !== null) {
+        expect(clearance.targetClearance).toBeGreaterThan(0);
+      }
+      if (Number.isFinite(clearance.rayMin)) {
+        expect(clearance.rayMin).toBeGreaterThan(0);
+      }
+    }
+  });
+
   test("layer switches work", async ({ page }) => {
     await page.goto("/");
     await expect(page.locator("#app canvas, [data-testid=canvas-2d]").first()).toBeVisible({ timeout: 30_000 });
     // styled radios: force-check to bypass the custom dot intercepting clicks
     await page.getByTestId("class-coarse").check({ force: true });
     await expect(page.locator(".wc-legend")).toBeVisible();
+    await openPanelDetails(page, "More classification");
     await page.getByTestId("class-confidence").check({ force: true });
     await page.getByTestId("class-raw").check({ force: true });
     await page.getByTestId("base-hillshade").check({ force: true });
     await page.getByTestId("base-rgb").check({ force: true });
+  });
+
+  test("optional data loads lazily", async ({ page }) => {
+    const requests: string[] = [];
+    page.on("request", (request) => requests.push(request.url()));
+    await page.goto("/");
+    await page.waitForFunction(
+      () => (window as unknown as { __waggaReady?: boolean }).__waggaReady === true,
+      undefined,
+      { timeout: 60_000 },
+    );
+    // Field boundaries, hillshade and raw classes are opt-in views.
+    expect(requests.some((url) => url.includes("fields_simplified.geojson"))).toBe(false);
+    expect(requests.some((url) => url.includes("field_attributes.json"))).toBe(false);
+    expect(requests.some((url) => url.includes("s2_rgb_hillshade_2021.webp"))).toBe(false);
+    expect(requests.some((url) => url.includes("crop_class_raw_2021.png"))).toBe(false);
+
+    await page.getByTestId("toggle-boundaries").check({ force: true });
+    await page.waitForFunction(
+      () =>
+        (window as unknown as { __waggaDebug?: { app: { data: { fieldLayer: { isLoaded(): boolean } } } } })
+          .__waggaDebug?.app.data.fieldLayer.isLoaded() === true,
+      undefined,
+      { timeout: 30_000 },
+    );
+    expect(requests.some((url) => url.includes("fields_simplified.geojson"))).toBe(true);
+
+    await page.getByTestId("base-hillshade").check({ force: true });
+    await page.waitForFunction(
+      () =>
+        performance
+          .getEntriesByType("resource")
+          .some((entry) => entry.name.includes("s2_rgb_hillshade_2021.webp")),
+      undefined,
+      { timeout: 30_000 },
+    );
   });
 
   test("click panel returns provenance data", async ({ page }) => {
@@ -97,7 +215,27 @@ test.describe("wagga-crop-3d smoke", () => {
     await page.waitForTimeout(300);
     const afterRight = await pose();
     expect(afterRight.target[0]).not.toBeCloseTo(afterLeft.target[0] ?? 0, 1);
-    expect(afterRight.target[1]).toBeCloseTo(afterLeft.target[1] ?? 0, 5);
+    // Panning may raise the target over higher ground, but it must never
+    // leave the look-at point below the vertically exaggerated terrain.
+    const panTargetClearance = await page.evaluate(() => {
+      const debug = (window as unknown as {
+        __waggaDebug: {
+          controls: { target: { x: number; y: number; z: number } };
+          app: {
+            terrain: {
+              object: { scale: { y: number } };
+              sampleHeight(x: number, z: number): number | undefined;
+            };
+          };
+        };
+      }).__waggaDebug;
+      const target = debug.controls.target;
+      const h = debug.app.terrain.sampleHeight(target.x, target.z);
+      return h === undefined ? null : target.y - h * debug.app.terrain.object.scale.y;
+    });
+    if (panTargetClearance !== null) {
+      expect(panTargetClearance).toBeGreaterThanOrEqual(0);
+    }
 
     await page.getByTestId("toggle-instances").check({ force: true });
     await page.getByTestId("preset-field").click();
@@ -167,6 +305,7 @@ test.describe("wagga-crop-3d smoke", () => {
       { timeout: 60_000 },
     );
     // registry defaults: tree ships off, the other map classes ship on
+    await openPanelDetails(page, "Crop display");
     await expect(page.getByTestId("crop-group-toggle-tree")).not.toBeChecked();
     await expect(page.getByTestId("crop-group-toggle-cereal")).toBeChecked();
     const treeToggle = page.getByTestId("crop-group-toggle-tree");
@@ -198,6 +337,9 @@ test.describe("wagga-crop-3d smoke", () => {
       { timeout: 60_000 },
     );
     await page.getByTestId("preset-overview").click();
+    // Crop instances are opt-in (default OFF); enable them before checking
+    // the AOI-wide instance budget.
+    await page.getByTestId("toggle-instances").check({ force: true });
     await page.waitForFunction(
       () =>
         (window as unknown as { __waggaDebug?: { app: { crops: { instanceCount: number } } } })
@@ -259,13 +401,19 @@ test.describe("wagga-crop-3d smoke", () => {
         { timeout: 60_000 },
       );
       await page.getByTestId(presetId).click();
-      await page.waitForFunction(
-        () =>
-          (window as unknown as { __waggaDebug?: { app: { crops: { instanceCount: number } } } })
-            .__waggaDebug?.app.crops.instanceCount > 0,
-        undefined,
-        { timeout: 45_000 },
-      );
+      if (presetId === "preset-models") {
+        await expect(page.getByTestId("crop-showcase-note")).toBeVisible();
+      } else {
+        // Instances are opt-in; enable them for the crop-focused captures.
+        await page.getByTestId("toggle-instances").check({ force: true });
+        await page.waitForFunction(
+          () =>
+            (window as unknown as { __waggaDebug?: { app: { crops: { instanceCount: number } } } })
+              .__waggaDebug?.app.crops.instanceCount > 0,
+          undefined,
+          { timeout: 45_000 },
+        );
+      }
       // Let the 1.5 s preset camera animation settle so baselines stay stable.
       await page.waitForTimeout(2_000);
       await expect(page).toHaveScreenshot(`${snapshotName}.png`, {
@@ -319,9 +467,9 @@ test.describe("wagga-crop-3d smoke", () => {
     if (!(await displayRadio.isChecked())) {
       await displayRadio.check({ force: true });
     }
-    // the classification mask must be readable: overlay opacity ≥ 0.5 (default 0.65)
+    // the classification mask must be readable: overlay opacity ≥ 0.4 (default 0.4)
     const opacity = page.getByTestId("overlay-opacity");
-    expect(Number(await opacity.inputValue())).toBeGreaterThanOrEqual(0.5);
+    expect(Number(await opacity.inputValue())).toBeGreaterThanOrEqual(0.4);
     // wait for at least one terrain tile so the hover raycast can hit
     await page.waitForFunction(
       () =>

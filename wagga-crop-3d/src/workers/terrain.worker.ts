@@ -34,6 +34,8 @@ ctx.onmessage = async (event: MessageEvent<TerrainWorkerBuildRequest>): Promise<
     const heights = await decodeTile(request.buffer, {
       elevationScale: request.elevationScale,
       elevationOffset: request.elevationOffset,
+      encoding: request.encoding,
+      vertices: request.vertices,
     });
     const payload: MeshPayload = buildTileMesh({
       heights,

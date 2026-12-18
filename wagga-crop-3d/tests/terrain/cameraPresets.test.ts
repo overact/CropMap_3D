@@ -48,11 +48,13 @@ describe('default presets', () => {
   it('preset altitudes match the overview-to-field viewing roles', () => {
     const [p1, p2, p3, p4, p5] = DEFAULT_PRESETS;
     expect(p1?.altitude).toBeCloseTo(14000, -2);
-    expect(p2?.altitude).toBeCloseTo(4000, -2);
-    expect(p3?.altitude).toBeGreaterThanOrEqual(1000);
-    expect(p3?.altitude).toBeLessThanOrEqual(2500);
+    expect(p2?.altitude).toBeGreaterThanOrEqual(4000);
+    expect(p2?.altitude).toBeLessThanOrEqual(6000);
+    expect(p3?.altitude).toBeGreaterThanOrEqual(2000);
+    expect(p3?.altitude).toBeLessThanOrEqual(3000);
     expect(p4?.altitude).toBeGreaterThanOrEqual(100);
     expect(p4?.altitude).toBeLessThanOrEqual(300);
+    expect(p4?.cameraAboveGround).toBeGreaterThanOrEqual(400);
     expect(p5?.altitude).toBeGreaterThan(10000);
   });
 
@@ -197,5 +199,59 @@ describe('CameraPresetManager', () => {
     const { camera } = makeRig();
     const manager = new CameraPresetManager(camera, { target: new THREE.Vector3() });
     await expect(manager.applyPreset('does-not-exist')).rejects.toThrow(/unknown camera preset/);
+  });
+});
+
+describe('terrain-aware preset trajectories', () => {
+  const groundAt = (x: number, z: number): number =>
+    400 + 120 * Math.sin(x * 0.002) + 80 * Math.cos(z * 0.003);
+
+  it('resolves field-level altitude above local ground', async () => {
+    const { camera, controls } = makeRig();
+    const manager = new CameraPresetManager(camera, controls, DEFAULT_PRESETS, { groundAt });
+    await manager.applyPreset('field-level', { immediate: true });
+    const preset = manager.getPreset('field-level')!;
+    const pose = presetToScene(preset);
+    expect(camera.position.y).toBeGreaterThanOrEqual(
+      groundAt(pose.cameraPosition.x, pose.cameraPosition.z) + 179.9,
+    );
+    expect(controls.target.y).toBeGreaterThanOrEqual(
+      groundAt(pose.targetPosition.x, pose.targetPosition.z) + 1.4,
+    );
+  });
+
+  it('keeps the whole transition clear of terrain and ridges without per-frame clamping', async () => {
+    const { camera, controls } = makeRig();
+    const manager = new CameraPresetManager(camera, controls, DEFAULT_PRESETS, { groundAt });
+    manager.setPreset({
+      name: 'crop-closeup',
+      label: 'Crop close-up',
+      description: 'test',
+      targetEasting: 545825,
+      targetNorthing: 6126325,
+      cameraEasting: 545825,
+      cameraNorthing: 6126235,
+      altitude: 16,
+      cameraAboveGround: 8.5,
+      targetAboveGround: 2.4,
+    });
+    for (const name of ['field-level', 'crop-closeup', 'top-down-qa', 'regional-overview']) {
+      const pending = manager.applyPreset(name, { durationMs: 1000 });
+      for (let i = 0; i < 70; i += 1) {
+        manager.update(1 / 60);
+        const cam = camera.position;
+        const target = controls.target;
+        expect(cam.y).toBeGreaterThanOrEqual(groundAt(cam.x, cam.z) + 8.4);
+        expect(target.y).toBeGreaterThanOrEqual(groundAt(target.x, target.z) + 1.4);
+        for (let s = 1; s < 8; s += 1) {
+          const t = s / 8;
+          const x = cam.x + (target.x - cam.x) * t;
+          const z = cam.z + (target.z - cam.z) * t;
+          const rayY = cam.y + (target.y - cam.y) * t;
+          expect(rayY).toBeGreaterThanOrEqual(groundAt(x, z) + 1.5);
+        }
+      }
+      await pending;
+    }
   });
 });

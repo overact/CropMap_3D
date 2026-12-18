@@ -123,6 +123,8 @@ export interface TerrainWorkerBuildRequest {
   aoi: TerrainAoiMessage;
   elevationScale: number;
   elevationOffset: number;
+  /** Payload encoding (default raw little-endian uint16). */
+  encoding?: 'raw' | 'delta-shuffle';
   /** zlib-compressed tile bytes (transferred). */
   buffer: ArrayBuffer;
 }

@@ -4,14 +4,14 @@
 
 | package | version | note |
 |---|---|---|
-| vite | 7.3.6 | pinned rather than 8.x (2.x major newer available; 7 verified with all plugins in use) |
-| typescript | 5.9.3 | pinned rather than 7.x (7.0.2 exists; 5.9 is the verified-stable line for this toolchain) |
-| three | 0.185.1 | WebGLRenderer path (WebGPU not used per goal §13) |
-| proj4 | 2.21.0 | EPSG:7855 conversions |
-| zod | 4.4.3 | JSON schema validation |
-| three-mesh-bvh | 0.9.14 | available for terrain picking acceleration (native raycast first) |
-| vitest | 3.2.7 | unit tests |
-| python (data-prep) | 3.12.14 | `data-prep/environment.yml` + `requirements-lock.txt` (GDAL 3.13.2, rasterio 1.5.1, geopandas 1.1.4, earthengine-api 1.7.41, geedim 2.0.0, lightgbm 4.7.0) |
+| vite | 8.4.4 | Rolldown-based production build |
+| typescript | 7.1.2 | strict typecheck |
+| three | 0.187.0 | WebGLRenderer path (WebGPU not used per goal §13) |
+| proj4 | 2.23.0 | EPSG:7855 conversions (bundled types) |
+| zod | 4.6.7 | JSON schema validation |
+| @playwright/test | 1.66.0 | e2e tests with bundled Chromium 160 |
+| vitest | 5.1.2 | unit tests |
+| python (data-prep) | 3.14 | `data-prep/environment.yml` + `requirements-lock.txt` (rasterio 1.5.1 bundles GDAL; geopandas 1.1.4, earthengine-api 1.7.41, geedim 2.0.0, lightgbm 4.7.0) |
 
 ## Key decisions
 
@@ -52,6 +52,7 @@
 ## Renderer profiles
 
 - STANDARD: DPR cap 1.5, LODs 5/10/20/40 m, Lambert lighting, no shadows/post.
-- LOW_POWER: DPR cap 1.0, no 5 m tiles, MeshBasicMaterial + pre-shaded texture,
-  reduced crop density, render-on-demand.
+- LOW_POWER: DPR cap 1.0, no 5 m tiles, reduced crop density, render-on-demand
+  (the precomposed material path is not implemented; LOW_POWER uses the same
+  overlay shader with fewer tiles/instances).
 - No-WebGL2: functional 2D canvas fallback (goal §14), never a blank page.

@@ -20,6 +20,8 @@ export const TileQuantisationSchema = z.object({
   elevationOffset: z.number(),
   elevationScale: z.number(),
   nodata: z.number().optional(),
+  /** Payload encoding; absent means legacy raw little-endian uint16. */
+  encoding: z.enum(['raw', 'delta-shuffle']).optional(),
 });
 
 export const TerrainLevelSchema = z.object({

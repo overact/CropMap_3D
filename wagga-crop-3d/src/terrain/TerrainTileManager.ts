@@ -59,6 +59,8 @@ export interface TerrainTileManagerOptions {
   lowPower?: boolean;
   /** Shared terrain material; defaults to a MeshStandardMaterial. */
   material?: THREE.Material;
+  /** Called once for every tile mesh right after creation (material wiring). */
+  onMeshCreated?: (mesh: THREE.Mesh) => void;
   /** Load-error sink (queue keeps going; failed tiles are not retried automatically). */
   onLoadError?: (error: Error) => void;
 }
@@ -142,11 +144,14 @@ export class TerrainTileManager {
   private readonly stickyLowPower: boolean;
   private readonly manifestUrl: string;
   private readonly onLoadError?: (error: Error) => void;
+  private readonly onMeshCreated?: (mesh: THREE.Mesh) => void;
   private readonly ownsMaterial: boolean;
 
   private readonly levelInfos = new Map<LevelName, LevelInfo>();
   private readonly blockStates = new Map<string, BlockState>();
   private readonly meshes = new Map<string, THREE.Mesh>();
+  /** Payloads backing currently displayed/active meshes (for height sampling). */
+  private readonly activePayloads = new Map<string, MeshPayload>();
   private readonly pending = new Map<string, Promise<MeshPayload>>();
   private readonly queue: QueueItem[] = [];
   private readonly failed = new Map<string, Error>();
@@ -176,6 +181,7 @@ export class TerrainTileManager {
     });
     this.ownsMaterial = options.material === undefined;
     this.onLoadError = options.onLoadError;
+    this.onMeshCreated = options.onMeshCreated;
 
     for (const name of LEVEL_NAMES) {
       const level = options.manifest.levels[name];
@@ -344,7 +350,11 @@ export class TerrainTileManager {
       const info = this.levelInfo(level);
       const col = this.clampIndex(Math.floor((localX - minX) / info.tileSizeM), info.cols);
       const row = this.clampIndex(Math.floor((localZ - minZ) / info.tileSizeM), info.rows);
-      const payload = this.cache.get(this.keyOf(level, row, col));
+      const key = this.keyOf(level, row, col);
+      // Prefer the payload backing an active mesh over an arbitrary cached
+      // (possibly stale/evicted) entry; fall back to the cache for manually
+      // loaded tiles that have no mesh yet.
+      const payload = this.activePayloads.get(key) ?? this.cache.get(key);
       if (!payload) {
         continue;
       }
@@ -362,7 +372,8 @@ export class TerrainTileManager {
     const overview = this.levelInfo('overview40');
     const col = this.clampIndex(Math.floor((localX - minX) / overview.tileSizeM), overview.cols);
     const row = this.clampIndex(Math.floor((localZ - minZ) / overview.tileSizeM), overview.rows);
-    const payload = this.cache.get(this.keyOf('overview40', row, col));
+    const overviewKey = this.keyOf('overview40', row, col);
+    const payload = this.activePayloads.get(overviewKey) ?? this.cache.get(overviewKey);
     if (!payload) {
       return undefined;
     }
@@ -391,6 +402,7 @@ export class TerrainTileManager {
     }
     const mesh = this.createMesh(payload, `${level}/${row}:${col}`);
     this.meshes.set(key, mesh);
+    this.activePayloads.set(key, payload);
     this.root.add(mesh);
     return mesh;
   }
@@ -410,6 +422,7 @@ export class TerrainTileManager {
         this.root.remove(mesh);
         mesh.geometry.dispose();
         this.meshes.delete(key);
+        this.activePayloads.delete(key);
       }
       this.cache.delete(key);
       this.pending.delete(key);
@@ -495,6 +508,7 @@ export class TerrainTileManager {
       mesh.geometry.dispose();
     }
     this.meshes.clear();
+    this.activePayloads.clear();
     for (const block of this.blockStates.values()) {
       block.childMeshes.clear();
       block.desiredChildLods.clear();
@@ -727,6 +741,7 @@ export class TerrainTileManager {
       aoi: { west: aoi.west, south: aoi.south, east: aoi.east, north: aoi.north },
       elevationScale: meta.elevationScale,
       elevationOffset: meta.elevationOffset,
+      encoding: meta.encoding ?? 'raw',
       buffer,
     };
     return new Promise<MeshPayload>((resolve, reject) => {
@@ -756,6 +771,7 @@ export class TerrainTileManager {
     mesh.updateMatrix();
     mesh.matrixAutoUpdate = false;
     mesh.name = name;
+    this.onMeshCreated?.(mesh);
     return mesh;
   }
 
@@ -766,6 +782,7 @@ export class TerrainTileManager {
       if (!this.meshes.has(key)) {
         const mesh = this.createMesh(payload, `overview40/${row}:${col}`);
         this.meshes.set(key, mesh);
+        this.activePayloads.set(key, payload);
         this.root.add(mesh);
         const block = this.blockStates.get(`${row}:${col}`);
         mesh.visible = !(block?.childrenActive ?? false);
@@ -814,11 +831,13 @@ export class TerrainTileManager {
       this.root.remove(previous.mesh);
       previous.mesh.geometry.dispose();
       this.meshes.delete(previousKey);
+      this.activePayloads.delete(previousKey);
       block.childMeshes.delete(childKey);
     }
     const mesh = this.createMesh(payload, `${level}/${row}:${col}`);
     mesh.visible = block.childrenActive;
     this.meshes.set(key, mesh);
+    this.activePayloads.set(key, payload);
     this.root.add(mesh);
     block.childMeshes.set(childKey, { mesh, level });
   }
@@ -844,11 +863,14 @@ export class TerrainTileManager {
     for (const [childKey, entry] of block.childMeshes) {
       this.root.remove(entry.mesh);
       entry.mesh.geometry.dispose();
-      this.meshes.delete(`${entry.level}/${childKey}`);
+      const key = `${entry.level}/${childKey}`;
+      this.meshes.delete(key);
+      this.activePayloads.delete(key);
     }
     for (const key of block.loadedChildKeys) {
       this.cache.delete(key);
       this.meshes.delete(key);
+      this.activePayloads.delete(key);
     }
     block.childMeshes.clear();
     block.desiredChildLods.clear();

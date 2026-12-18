@@ -30,14 +30,19 @@ proj4 with `proj4.defs("EPSG:7855", ...)` converts EPSG:7855 <-> WGS84 for the i
     "lod10": {"res": 10, "vertices": 101, "tiles": "25x25", "tileSizeM": 1000},
     "lod05": {"res": 5,  "vertices": 201, "tiles": "25x25", "tileSizeM": 1000}
   },
-  "overview": { "block_r_c.bin.zlib": {"elevationOffset": ..., "elevationScale": ..., "nodata": -9999} },
+  "overview": { "block_r_c.bin.zlib": {"elevationOffset": ..., "elevationScale": ..., "nodata": -9999, "encoding": "delta-shuffle"} },
   "lodTiles": { "lod20": {...}, "lod10": {...}, "lod05": {...} }
 }
 ```
 
 Tile binaries: `overview40/block_<row>_<col>.bin.zlib`, `lodXX/tile_<row>_<col>.bin.zlib`.
-Row 0 = northernmost, col 0 = westernmost. Contents: zlib-compressed little-endian
-Uint16, row-major, `vertices x vertices`, vertex (i, j) is the grid point at
+Row 0 = northernmost, col 0 = westernmost. Current tiles use `encoding:
+"delta-shuffle"`: row 0 stores the quantised Uint16 as-is, row i stores
+`(row i - row i-1) mod 65536` per column, then all low bytes are followed by
+all high bytes and the result is zlib-compressed. Legacy tiles without the
+`encoding` field are zlib-compressed little-endian Uint16, row-major. In both
+cases the decoded grid is `vertices x vertices`, vertex (i, j) is the grid
+point at
 
 ```text
 easting  = tileWestE  + j * (tileSizeM / (vertices-1))
@@ -66,8 +71,9 @@ from the south edge). Textures use `THREE.NearestFilter` for class data, linear 
   - B = WorldCover 2021 class id (10 tree, 20 shrub, 30 grass, 40 cropland, 50 built, 60 bare, 80 water)
   - A = flags stored as 255/0 (bit0 = raw temporary-crop detection; 255 keeps RGB canvas-decode-safe)
   - Read with `texelFetch`-style nearest sampling; NO colour-space conversion (keep as raw data; use `texture.colorSpace = NoColorSpace` and a custom shader path or manual decode in worker).
-- `textures/crop_class_raw_2021.png` (grayscale ids), `crop_class_display_2021.png`,
-  `crop_confidence_2021.png`, `worldcover_2021.png`, plus per-product masks — used by legend/debug/2D fallback.
+- `textures/crop_class_raw_2021.png` (grayscale ids) — raw-class view / inspector.
+  Confidence/display/WorldCover/mask rasters stay in `data-prep/work/` for QA;
+  the packed thematic RGBA already carries the channels the browser needs.
 
 ## Class ids (R = display class)
 

@@ -9,7 +9,13 @@
 import * as THREE from "three";
 import { MapControls } from "three/examples/jsm/controls/MapControls.js";
 import type { RenderProfile } from "../types";
-import { createTerrainLayer, CameraPresetManager, type TerrainLayer } from "../terrain";
+import { RenderProfileManager } from "../capabilities/RenderProfileManager";
+import {
+  createTerrainLayer,
+  CameraPresetManager,
+  DEFAULT_PRESETS,
+  type TerrainLayer,
+} from "../terrain";
 import { createDataLayer, setOverlayBaseView, type DataLayer } from "../layers";
 import { CropInstanceManager } from "../crops/CropInstanceManager";
 import { CropShowcase } from "../crops/CropShowcase";
@@ -70,7 +76,7 @@ export class App {
   private lastPerf = performance.now();
   private lowPower = false;
   private needsRender = true;
-  private lastLoadSig = -1;
+  private readonly profileManager: RenderProfileManager;
   private clock = new THREE.Clock();
   private readonly terrainCameraPosition = new THREE.Vector3();
   private cropCloseupActive = false;
@@ -103,24 +109,34 @@ export class App {
     groups: seededCropGroups(),
   };
 
+  private readonly invalidate = (): void => {
+    this.needsRender = true;
+  };
+
   constructor(options: AppOptions) {
     this.container = options.container;
-    this.lowPower = options.profile === "LOW_POWER";
-    const invalidate = (): void => {
-      this.needsRender = true;
-    };
+    // Single profile manager shared with the data layer: the persisted manual
+    // override is resolved before renderer creation so antialiasing,
+    // powerPreference, DPR and terrain/crop budgets all agree from frame one.
+    this.profileManager = new RenderProfileManager({
+      detect: () => (options.profile === "STANDARD" ? "STANDARD" : "LOW_POWER"),
+    });
+    const initialProfile = this.profileManager.current();
+    this.lowPower = initialProfile.resolved === "LOW_POWER";
     this.crops = new CropInstanceManager({
-      onVisualChange: invalidate,
+      onVisualChange: this.invalidate,
       sampleTerrainHeight: (x, z) => this.terrain?.sampleHeight(x, z),
     });
-    this.cropShowcase = new CropShowcase({ onVisualChange: invalidate });
+    this.cropShowcase = new CropShowcase({ onVisualChange: this.invalidate });
 
     this.renderer = new THREE.WebGLRenderer({
       antialias: !this.lowPower,
-      powerPreference: "high-performance",
+      powerPreference: this.lowPower ? "low-power" : "high-performance",
       logarithmicDepthBuffer: true,
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.lowPower ? 1.0 : 1.5));
+    this.renderer.setPixelRatio(
+      Math.min(window.devicePixelRatio || 1, initialProfile.dprCap),
+    );
     this.renderer.setSize(this.container.clientWidth, this.container.clientHeight);
     this.renderer.domElement.style.display = "block";
     this.renderer.domElement.style.width = "100%";
@@ -174,6 +190,10 @@ export class App {
     const terrain = await createTerrainLayer(this.scene, "./data/wagga-2021/terrain/terrain_manifest.json", {
       lowPower: this.lowPower,
       onLoadError: (e) => console.error("[terrain]", e),
+      onMeshCreated: (mesh) => {
+        if (this.overlayMaterial) setTerrainSurfaceMaterial(mesh, this.overlayMaterial);
+        this.invalidate();
+      },
     });
     if (!active()) {
       terrain.dispose();
@@ -183,16 +203,23 @@ export class App {
     this.baseElevation = terrain.manifest.baseElevation;
 
     // 2. camera presets — initial composition puts Wagga urban lower-left
-    this.presets = new CameraPresetManager(this.camera, this.controls);
+    this.presets = new CameraPresetManager(
+      this.camera,
+      this.controls,
+      DEFAULT_PRESETS,
+      { groundAt: (x, z) => this.scaledTerrainHeight(x, z) },
+    );
     this.presets.setPreset({
       name: "crop-closeup",
       label: "Crop close-up",
-      description: "Low camera across a dense mapped cereal patch; folded 3D blades remain visible.",
-      targetEasting: 545825,
-      targetNorthing: 6126325,
-      cameraEasting: 545825,
-      cameraNorthing: 6126235,
-      altitude: 16,
+      description: "Raised oblique view across a dense mapped crop patch; folded 3D blades remain visible.",
+      targetEasting: 546175,
+      targetNorthing: 6127750,
+      cameraEasting: 546175,
+      cameraNorthing: 6127630,
+      altitude: 60,
+      cameraAboveGround: 60,
+      targetAboveGround: 2.5,
     });
     this.presets.setPreset({
       name: "crop-model-catalogue",
@@ -222,6 +249,8 @@ export class App {
         const h = this.terrain?.sampleHeight(easting - ORIGIN_E, -(northing - ORIGIN_N));
         return h === undefined ? null : h + this.baseElevation;
       },
+      profileManager: this.profileManager,
+      onVisualChange: this.invalidate,
       initial: {
         baseView: "rgb",
         view: "display",
@@ -251,10 +280,6 @@ export class App {
     this.crops.setTerrainScale(8);
     this.data.fieldLayer?.setVerticalScale?.(8);
     this.data.boundaryHighlight?.setVerticalScale(8);
-    // apply the (possibly persisted) profile state once; onChange fires later
-    const state = this.data.profileManager.current();
-    this.lowPower = state.resolved === "LOW_POWER";
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, state.dprCap));
     this.crops.setLowPower(this.lowPower);
     void this.data.overlayMaterial.then((material) => {
       if (!active()) {
@@ -267,6 +292,7 @@ export class App {
           const mesh = obj as THREE.Mesh;
           if (mesh.isMesh) setTerrainSurfaceMaterial(mesh, material);
         });
+        this.invalidate();
       };
       apply();
     });
@@ -334,8 +360,8 @@ export class App {
       this.crops.setEnabled(on);
       this.needsRender = true;
     });
-    ui.on("toggleFieldBoundaries", (on) => {
-      this.data?.fieldLayer?.setVisible(on);
+    // Field geometry/attributes are lazy-loaded by the data layer on toggle.
+    ui.on("toggleFieldBoundaries", () => {
       this.needsRender = true;
     });
 
@@ -444,7 +470,11 @@ export class App {
       b.className = "wc-btn";
       b.dataset.testid = testid;
       b.textContent = label;
+      b.setAttribute("aria-pressed", "false");
       b.addEventListener("click", () => {
+        for (const sibling of bar.querySelectorAll("button")) {
+          sibling.setAttribute("aria-pressed", sibling === b ? "true" : "false");
+        }
         const catalogue = name === "crop-model-catalogue";
         const cropCloseup = name === "crop-closeup";
         const special = catalogue || cropCloseup;
@@ -461,10 +491,8 @@ export class App {
           this.data?.ui.panel.setLayerVisible("fieldBoundaries", false);
         } else if (cropCloseup) {
           if (this.terrain) this.terrain.object.visible = true;
-          this.crops.setEnabled(true);
           this.data?.fieldLayer?.setVisible(false);
           this.data?.ui.panel.setLayerVisible("terrain", true);
-          this.data?.ui.panel.setLayerVisible("cropClusters", true);
           this.data?.ui.panel.setLayerVisible("fieldBoundaries", false);
           this.data?.ui.setCropExaggeration(3.5);
           this.data?.ui.setCropDensity(0.7);
@@ -473,14 +501,11 @@ export class App {
         }
         void this.presets?.applyPreset(name).then(() => {
           if (!catalogue) this.raisePresetAboveTerrain();
-          if (cropCloseup) {
-            const targetGround = this.scaledTerrainHeight(this.controls.target.x, this.controls.target.z);
-            const cameraGround = this.scaledTerrainHeight(this.camera.position.x, this.camera.position.z);
-            if (targetGround !== undefined && cameraGround !== undefined) {
-              this.controls.target.y = targetGround + 2.4;
-              this.camera.position.y = cameraGround + 8.5;
-              this.controls.update();
-            }
+          if (cropCloseup && this.cropCloseupActive) {
+            // Enable after the camera settles so the lazy loader sees the
+            // close-up window and fetches only its local tiles.
+            if (!this.crops.isEnabled) this.crops.setEnabled(true);
+            this.data?.ui.panel.setLayerVisible("cropClusters", true);
           }
           this.needsRender = true;
         });
@@ -488,36 +513,73 @@ export class App {
       });
       bar.appendChild(b);
     }
-    const s = bar.style;
-    s.position = "fixed";
-    s.top = "12px";
-    s.left = "50%";
-    s.transform = "translateX(-50%)";
-    s.display = "flex";
-    s.gap = "6px";
-    s.zIndex = "30";
     document.body.appendChild(bar);
     this.presetBar = bar;
   }
 
   private scaledTerrainHeight(x: number, z: number): number | undefined {
-    if (!this.terrain) return undefined;
+    if (!this.terrain || !this.terrain.object.visible) return undefined;
     const localY = this.terrain.sampleHeight(x, z);
     return localY === undefined ? undefined : localY * this.terrain.object.scale.y;
   }
 
   private raisePresetAboveTerrain(): void {
-    if (!this.terrain) return;
-    const scale = this.terrain.object.scale.y;
-    const groundLocalY = this.terrain.sampleHeight(this.controls.target.x, this.controls.target.z);
-    if (groundLocalY === undefined) return;
-    const groundY = groundLocalY * scale;
-    if (this.controls.target.y < groundY) {
-      const delta = groundY - this.controls.target.y;
-      this.controls.target.y += delta;
-      this.camera.position.y += delta;
-      this.controls.update();
+    if (this.ensureCameraClearance()) {
+      this.camera.lookAt(this.controls.target);
     }
+  }
+
+  /**
+   * Keeps the camera and look-at target above the vertically exaggerated
+   * terrain and clears ridges along the view ray. Presets are authored with
+   * physical altitudes; at 8× vertical scale (and 15× slider max) the raw
+   * pose can otherwise sit below the surface, especially for the low-level
+   * field preset and crop close-up. Called every rendered frame so preset
+   * transitions and terrain-scale changes stay safe too.
+   */
+  private ensureCameraClearance(): boolean {
+    if (!this.terrain || !this.terrain.object.visible) return false;
+    const scale = this.terrain.object.scale.y;
+    const groundAt = (x: number, z: number): number | undefined => {
+      const h = this.terrain?.sampleHeight(x, z);
+      return h === undefined ? undefined : h * scale;
+    };
+    const cam = this.camera.position;
+    const target = this.controls.target;
+    let changed = false;
+
+    const targetGround = groundAt(target.x, target.z);
+    if (targetGround !== undefined && target.y < targetGround + 1.5 - 0.05) {
+      target.y = targetGround + 1.5;
+      changed = true;
+    }
+    const camGround = groundAt(cam.x, cam.z);
+    if (camGround !== undefined && cam.y < camGround + 8.5 - 0.05) {
+      cam.y = camGround + 8.5;
+      changed = true;
+    }
+
+    // Sample the sight line so the camera cannot look through a ridge.
+    let lift = 0;
+    const samples = 12;
+    for (let i = 1; i <= samples; i += 1) {
+      const t = i / samples;
+      if (t >= 1) break;
+      const x = cam.x + (target.x - cam.x) * t;
+      const z = cam.z + (target.z - cam.z) * t;
+      const ground = groundAt(x, z);
+      if (ground === undefined) continue;
+      const rayY = cam.y + (target.y - cam.y) * t;
+      const need = ground + 1.5 - rayY;
+      if (need > 0.05) {
+        lift = Math.max(lift, need / (1 - t));
+      }
+    }
+    if (lift > 0) {
+      cam.y += lift;
+      changed = true;
+    }
+    return changed;
   }
 
   private countLod05(): number {
@@ -539,38 +601,33 @@ export class App {
     const dt = Math.min(0.1, this.clock.getDelta());
 
     this.presets?.update(dt);
-    this.controls.update(); // required every frame for damping to settle
-    this.terrainCameraPosition.set(
-      this.camera.position.x,
-      this.camera.position.y / (this.terrain?.object.scale.y || 1),
-      this.camera.position.z,
-    );
-    this.terrain?.update(
-      { position: this.terrainCameraPosition },
-      this.lowPower || this.cropCloseupActive ? "LOW_POWER" : "STANDARD",
-    );
-    void this.crops.update(this.camera, this.controls.target);
-
-    // async arrivals (terrain/instance tiles) must trigger a redraw in
-    // render-on-demand mode, otherwise freshly loaded assets stay invisible
-    if (this.lowPower) {
-      const sig =
-        (this.terrain ? this.terrain.backend.stats().meshes : 0) +
-        this.crops.instanceCount;
-      if (sig !== this.lastLoadSig) {
-        this.lastLoadSig = sig;
-        this.needsRender = true;
-      }
+    // Damping advances over several frames; the controls 'change' listener
+    // sets needsRender when the camera actually moved (MapControls.update()
+    // can return true every call, so its return value is not a change signal).
+    this.controls.update();
+    // Run every frame (cheap: ~14 height samples) so damping, terrain LOD
+    // swaps and async arrivals can never leave the pose below the surface.
+    if (this.ensureCameraClearance()) {
+      // Re-aim without calling controls.update() again: during damping that
+      // would re-apply the remaining pan offset and push the target back
+      // below the surface for the frame.
+      this.camera.lookAt(this.controls.target);
+      this.needsRender = true;
     }
 
-    if (!this.lowPower || this.needsRender || this.presets?.isAnimating) {
-      // re-apply the overlay material to newly arrived terrain meshes
-      if (this.overlayMaterial && this.terrain) {
-        this.terrain.object.traverse((obj) => {
-          const mesh = obj as THREE.Mesh;
-          if (mesh.isMesh) setTerrainSurfaceMaterial(mesh, this.overlayMaterial!);
-        });
-      }
+    // Render on demand for every profile: camera changes, async arrivals,
+    // UI/material changes and preset animations all call invalidate().
+    if (this.needsRender || this.presets?.isAnimating()) {
+      this.terrainCameraPosition.set(
+        this.camera.position.x,
+        this.camera.position.y / (this.terrain?.object.scale.y || 1),
+        this.camera.position.z,
+      );
+      this.terrain?.update(
+        { position: this.terrainCameraPosition },
+        this.lowPower || this.cropCloseupActive ? "LOW_POWER" : "STANDARD",
+      );
+      void this.crops.update(this.camera, this.controls.target);
       this.renderer.render(this.scene, this.camera);
       this.needsRender = false;
       this.frames++;
@@ -578,6 +635,7 @@ export class App {
 
     const now = performance.now();
     if (now - this.lastPerf >= 1000) {
+      const renderedFrames = this.frames;
       const fps = Math.round((this.frames * 1000) / (now - this.lastPerf));
       this.frames = 0;
       this.lastPerf = now;
@@ -593,7 +651,9 @@ export class App {
         lod05Loaded,
       };
       this.data?.ui.setPerformance({
-        fps,
+        // Render-on-demand means idle seconds render 0 frames; show "—"
+        // rather than a misleading 0 fps while nothing is moving.
+        fps: renderedFrames > 0 ? fps : Number.NaN,
         drawCalls: this.renderer.info.render.calls,
         triangles: this.renderer.info.render.triangles,
         loadedTiles,

@@ -2,6 +2,11 @@
 
 Date: 2026-08-29
 
+> Historical snapshot. Several deferred items (Uint16 indices, stale LOD
+> responses, crop bounding spheres, border normals, profile manager) were
+> fixed in later work; see the root `HANDOFF.md` and
+> `docs/performance-report.md` for the current state.
+
 Scope: `src/terrain/`, `src/crops/`, `src/app/App.ts`, `src/layers/`, `src/picking/`, `src/ui/`, and the committed data-prep code that defines the binary contracts consumed by those modules. This was a report-only review; no source files or data products were changed.
 
 ## Executive summary

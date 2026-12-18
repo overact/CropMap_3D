@@ -1,5 +1,9 @@
+# Python 3.14 pip lock (see environment.yml for the conda alternative).
+# GDAL is not listed separately: rasterio ships its own bundled GDAL and no
+# script imports osgeo.gdal directly. Install with:
+#   python3.14 -m venv data-prep/.venv
+#   data-prep/.venv/bin/pip install -r data-prep/requirements-lock.txt
 earthengine-api==1.7.41
-GDAL==3.13.2
 geedim==2.0.0
 geopandas==1.1.4
 lightgbm==4.7.0

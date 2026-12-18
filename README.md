@@ -7,7 +7,8 @@ Wagga Wagga, Australia (2021): 5 m bare-earth terrain, Sentinel-2 RGB imagery,
 ESA WorldCover + WorldCereal classification masks, and a 3D "field of clumps"
 crop layer (winter cereals, other temporary crops, pasture, tree cover) that
 follows the terrain at every viewing distance — from a 14 km regional overview
-down to 16 m crop close-ups.
+down to raised field-level and crop close-up views, with view-dependent lazy
+crop loading.
 
 Highlights: class registry with per-class layer toggles, hover info cards
 (class, area, confidence) with field-boundary highlighting, neon-tinted

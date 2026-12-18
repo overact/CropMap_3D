@@ -64,4 +64,20 @@ describe('tile decode (zlib + uint16 LE -> metres)', () => {
       decodeTile(garbage, { elevationScale: 1, elevationOffset: 0 }),
     ).rejects.toThrow();
   });
+
+  it('decodes delta-shuffle tiles (producer v2 encoding)', async () => {
+    // 2x2 quantised grid [10,20; 30,40] -> row deltas [10,20,20,20]
+    // -> low bytes then high bytes.
+    const lows = new Uint8Array([10, 20, 20, 20]);
+    const highs = new Uint8Array([0, 0, 0, 0]);
+    const packed = new Uint8Array([...lows, ...highs]);
+    const compressed = deflateSync(packed);
+    const heights = await decodeTile(compressed, {
+      elevationScale: 0.5,
+      elevationOffset: 100,
+      encoding: 'delta-shuffle',
+      vertices: 2,
+    });
+    expect(Array.from(heights)).toEqual([105, 110, 115, 120]);
+  });
 });

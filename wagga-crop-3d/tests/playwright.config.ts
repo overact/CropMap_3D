@@ -11,7 +11,9 @@ export default defineConfig({
   use: {
     baseURL: "http://127.0.0.1:4173",
     trace: "retain-on-failure",
-    channel: "chrome",
+    // Use Playwright's bundled Chromium (installed via `npx playwright install
+    // chromium`) so the test browser is versioned with the test runner and
+    // does not depend on the host Chrome update channel.
     ...devices["Desktop Chrome"],
     viewport: { width: 1440, height: 900 },
   },

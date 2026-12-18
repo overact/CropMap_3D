@@ -58,6 +58,15 @@ def sample_grid(dem: np.ndarray, transform: rasterio.Affine, res: float, n: int,
 
 
 def encode(tile: np.ndarray, nodata: float) -> tuple[bytes, dict]:
+    """Quantise to uint16 and pack with row-delta + byte shuffle before zlib.
+
+    Format ("delta-shuffle"):
+      1. row 0 is stored as-is; row i stores (row i - row i-1) mod 65536
+         per column (row-major);
+      2. all low bytes of the uint16 deltas, then all high bytes;
+      3. zlib-compressed.
+    Decoder: src/terrain/tileDecode.ts decodeDeltaShuffle().
+    """
     valid = tile != nodata
     if valid.any():
         vmin = float(tile[valid].min())
@@ -67,8 +76,20 @@ def encode(tile: np.ndarray, nodata: float) -> tuple[bytes, dict]:
     scale = (vmax - vmin) / 65535.0 if vmax > vmin else 1.0
     enc = np.zeros(tile.shape, dtype=np.uint16)
     enc[valid] = np.round((tile[valid] - vmin) / scale).astype(np.uint16)
-    meta = {"elevationOffset": round(vmin, 3), "elevationScale": float(f"{scale:.6g}"), "nodata": nodata}
-    return zlib.compress(enc.astype("<u2").tobytes()), meta
+    enc32 = enc.astype(np.int32)
+    delta = np.empty_like(enc32)
+    delta[0] = enc32[0]
+    delta[1:] = enc32[1:] - enc32[:-1]
+    d16 = (delta & 0xFFFF).astype("<u2")
+    raw = d16.tobytes()
+    shuffled = raw[0::2] + raw[1::2]
+    meta = {
+        "elevationOffset": round(vmin, 3),
+        "elevationScale": float(f"{scale:.6g}"),
+        "nodata": nodata,
+        "encoding": "delta-shuffle",
+    }
+    return zlib.compress(shuffled), meta
 
 
 def main() -> None:

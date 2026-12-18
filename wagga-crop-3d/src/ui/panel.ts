@@ -65,11 +65,14 @@ export interface ControlPanelHandle {
 }
 
 const VIEW_MODES: ReadonlyArray<readonly [ThematicViewMode, string]> = [
+  ['display', 'Display classes'],
   ['cropland', 'Cropland (binary)'],
   ['coarse', 'Coarse classes'],
+];
+
+const VIEW_MODES_ADVANCED: ReadonlyArray<readonly [ThematicViewMode, string]> = [
   ['confidence', 'Confidence'],
   ['raw', 'Raw crop classes'],
-  ['display', 'Display classes'],
 ];
 
 const PROFILES: ReadonlyArray<readonly [RenderProfile, string]> = [
@@ -93,6 +96,21 @@ function section(body: HTMLElement, title: string): HTMLElement {
   fieldset.appendChild(legend);
   body.appendChild(fieldset);
   return fieldset;
+}
+
+/** Collapsible group for less-used controls (closed by default). */
+function detailsBlock(parent: HTMLElement, title: string): HTMLElement {
+  const details = document.createElement('details');
+  details.className = 'wc-details';
+  const summary = document.createElement('summary');
+  summary.className = 'wc-details__summary';
+  summary.textContent = title;
+  details.appendChild(summary);
+  const content = document.createElement('div');
+  content.className = 'wc-details__body';
+  details.appendChild(content);
+  parent.appendChild(details);
+  return content;
 }
 
 function radioRow(
@@ -268,9 +286,15 @@ export function mountControlPanel(
       handlers.viewMode(mode),
     );
   }
+  const advancedClass = detailsBlock(classSection, 'More classification');
+  for (const [mode, label] of VIEW_MODES_ADVANCED) {
+    viewRadios[mode] = radioRow(advancedClass, viewGroup, mode, label, mode === viewMode, () =>
+      handlers.viewMode(mode),
+    );
+  }
   const patchAggId = uid('patchagg');
   const patchAggInput = checkboxRow(
-    classSection,
+    advancedClass,
     patchAggId,
     'Field-patch aggregation',
     initial.fieldAggregation ?? false,
@@ -322,28 +346,6 @@ export function mountControlPanel(
   }
   settingsSection.appendChild(seg);
 
-  const terrainScaleCtrl = slider(
-    settingsSection,
-    uid('terrainScale'),
-    'Terrain vertical scale',
-    5,
-    15,
-    1,
-    initial.terrainScale ?? 8,
-    (v) => `${v.toFixed(1)}×`,
-    (v) => handlers.terrainScale(v),
-  );
-  const exaggerationCtrl = slider(
-    settingsSection,
-    uid('exag'),
-    'Crop height exaggeration',
-    1,
-    10,
-    0.5,
-    initial.cropExaggeration ?? 1,
-    (v) => `${v.toFixed(1)}×`,
-    (v) => handlers.cropExaggeration(v),
-  );
   const opacityCtrl = slider(
     settingsSection,
     uid('opacity'),
@@ -355,8 +357,34 @@ export function mountControlPanel(
     (v) => `${Math.round(v * 100)}%`,
     (v) => handlers.overlayOpacity(v),
   );
-  const densityCtrl = slider(
+  const terrainScaleCtrl = slider(
     settingsSection,
+    uid('terrainScale'),
+    'Terrain vertical scale',
+    5,
+    15,
+    1,
+    initial.terrainScale ?? 8,
+    (v) => `${v.toFixed(1)}×`,
+    (v) => handlers.terrainScale(v),
+  );
+
+  // Less-frequent crop controls live in a collapsed group so the default
+  // panel stays focused on view, classification and layer toggles.
+  const cropDetails = detailsBlock(settingsSection, 'Crop display');
+  const exaggerationCtrl = slider(
+    cropDetails,
+    uid('exag'),
+    'Crop height exaggeration',
+    1,
+    10,
+    0.5,
+    initial.cropExaggeration ?? 1,
+    (v) => `${v.toFixed(1)}×`,
+    (v) => handlers.cropExaggeration(v),
+  );
+  const densityCtrl = slider(
+    cropDetails,
     uid('density'),
     'Crop density',
     0,
@@ -391,10 +419,10 @@ export function mountControlPanel(
       ),
     );
   }
-  settingsSection.appendChild(cropGroupSection);
+  cropDetails.appendChild(cropGroupSection);
 
   const markerDensityCtrl = slider(
-    settingsSection,
+    cropDetails,
     uid('markerDensity'),
     'Far marker density',
     0,
@@ -405,7 +433,7 @@ export function mountControlPanel(
     (v) => handlers.cropMarkerDensity(v),
   );
   const markerSizeCtrl = slider(
-    settingsSection,
+    cropDetails,
     uid('markerSize'),
     'Marker size',
     0.5,
@@ -416,7 +444,7 @@ export function mountControlPanel(
     (v) => handlers.cropMarkerSize(v),
   );
   const colorIntensityCtrl = slider(
-    settingsSection,
+    cropDetails,
     uid('colorIntensity'),
     'Colour intensity',
     0,

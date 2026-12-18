@@ -41,12 +41,14 @@ interface LoadedInstances {
   maxX: number;
   minZ: number;
   maxZ: number;
+  records: Float32Array;
+  count: number;
+}
+
+interface GroupMeshes {
   standMesh: THREE.InstancedMesh;
   markerMesh: THREE.InstancedMesh;
   standOutline: THREE.InstancedMesh;
-  markerOutline: THREE.InstancedMesh;
-  records: Float32Array;
-  count: number;
 }
 
 type TileEntry = InstanceManifest["tiles"][string];
@@ -74,14 +76,37 @@ const POSITION_REFILL_THRESHOLD_M = 10;
  */
 const GROUND_LIFT_AT_SCALE_8_M = 0.5;
 const ALTITUDE_REFILL_THRESHOLD_M = 25;
+/**
+ * Marker matrices are ~50–70k on STANDARD; rebuilding them every frame while
+ * a preset descends or the wheel zooms caused 20–30 ms main-thread spikes.
+ * Throttle marker refills to ~6 Hz while stands (cheap, near-only) still
+ * follow the camera every frame; a trailing timer guarantees the final LOD.
+ */
+const MARKER_REFILL_INTERVAL_MS = 160;
+/**
+ * View-dependent lazy loading window. The focus radius scales with camera
+ * altitude; only tiles inside the window are fetched/kept, so a close-up
+ * loads a handful of tiles instead of the whole AOI. At overview the window
+ * covers the AOI and markers stay globally sparse via their altitude stride.
+ */
+const FOCUS_RADIUS_FACTOR = 1.4;
+const FOCUS_RADIUS_MIN_M = 800;
+const FOCUS_RADIUS_MAX_M = 30000;
+const FOCUS_KEEP_FACTOR = 1.35;
+/** Below this camera altitude, tiles inside the focus render denser markers. */
+const LOCAL_DENSE_ALTITUDE = 3000;
+/** Tiles in the fringe (outside focus, inside keep) render sparser markers. */
+const FRINGE_MARKER_STRIDE_FACTOR = 3;
 
 /**
  * Altitude-driven marker stride (goal §16 LOD tiers): far views render a dense
  * "field of clumps" — every stride-eligible record scatters
- * CLUMPS_PER_RECORD plant clusters, so cropland reads as crops, not dots.
- * Worst-case visible total stays inside the §20 budget: overview stride 3 ×
- * 4 clumps ≈ 74k (≤80k standard); LOW_POWER stride ×3 × 2 clumps ≈ 13k
- * (≤15k).
+ * plant clusters, so cropland reads as crops, not dots. Worst-case visible
+ * total stays inside the §20 budget: overview stride 5 × 1 clump ≈ 43k
+ * (standard); LOW_POWER stride ×3 × 1 clump ≈ 24k. STANDARD markers use a
+ * 1.5× stride (still denser than LOW_POWER) because 4-tri flat-quad markers
+ * already read as dense at 14 km, and the 70k-instance matrix/vertex cost was
+ * the dominant crop cost on real GPUs.
  */
 function markerStrideForAltitude(altitude: number): number {
   if (altitude < 250) return 2;
@@ -105,7 +130,7 @@ function markerTargetHeightM(altitude: number): number {
  * "一丛丛庄稼" far-view clumps: every stride-eligible record scatters several
  * plant clusters around it so fields read as crops from any altitude.
  */
-const CLUMPS_PER_RECORD_STANDARD = 2;
+const CLUMPS_PER_RECORD_STANDARD = 1;
 const CLUMPS_PER_RECORD_LOW_POWER = 1;
 const CLUMP_SCATTER_M: Record<CropGroup, number> = {
   cereal: 32,
@@ -166,6 +191,15 @@ export class CropInstanceManager {
   private manifest: InstanceManifest | null = null;
   private baseUrl = "";
   private readonly loaded = new Map<string, LoadedInstances>();
+  private readonly groupMeshes = new Map<CropGroup, GroupMeshes>();
+  private readonly standCounts = new Map<CropGroup, number>();
+  private readonly markerCounts = new Map<CropGroup, number>();
+  private standsDirty = false;
+  private markersDirty = false;
+  private refillTimer: ReturnType<typeof setTimeout> | null = null;
+  private lastMarkerRefillAt = Number.NEGATIVE_INFINITY;
+  private readonly windowCenter = new THREE.Vector3(Number.NaN, Number.NaN, Number.NaN);
+  private windowRadius = Number.NaN;
   private readonly pending = new Set<string>();
   private queue: Array<[string, TileEntry]> = [];
   private readonly queued = new Set<string>();
@@ -235,19 +269,23 @@ export class CropInstanceManager {
 
   get instanceCount(): number {
     let count = 0;
-    for (const tile of this.loaded.values()) count += tile.standMesh.count + tile.markerMesh.count;
+    for (const meshes of this.groupMeshes.values()) {
+      count += meshes.standMesh.count + meshes.markerMesh.count;
+    }
     return count;
   }
 
   get nearInstanceCount(): number {
     let count = 0;
-    for (const tile of this.loaded.values()) count += tile.standMesh.count;
+    for (const meshes of this.groupMeshes.values()) count += meshes.standMesh.count;
     return count;
   }
 
   get allocatedNearCapacity(): number {
     let count = 0;
-    for (const tile of this.loaded.values()) count += tile.standMesh.instanceMatrix.count;
+    for (const meshes of this.groupMeshes.values()) {
+      count += meshes.standMesh.instanceMatrix.count;
+    }
     return count;
   }
 
@@ -264,20 +302,24 @@ export class CropInstanceManager {
     if (this.disposed) return;
     if (!this.groupEnabled.has(group)) return;
     this.groupEnabled.set(group, enabled);
-    for (const tile of this.loaded.values()) {
-      if (tile.group !== group) continue;
+    const meshes = this.groupMeshes.get(group);
+    if (meshes) {
       const visible = enabled && this.enabled;
-      tile.standMesh.visible = visible;
-      tile.markerMesh.visible = visible;
-      tile.standOutline.visible = visible;
-      tile.markerOutline.visible = visible;
+      meshes.standMesh.visible = visible;
+      meshes.markerMesh.visible = visible;
+      meshes.standOutline.visible = visible;
+    }
+    if (enabled) {
+      this.standsDirty = true;
+      this.markersDirty = true;
+      this.scheduleRefill();
     }
     this.onVisualChange?.();
   }
 
   setTerrainScale(scale: number): void {
     this.terrainScale = THREE.MathUtils.clamp(scale, 5, 15);
-    this.refillAll();
+    this.markAllDirty();
   }
 
   /**
@@ -307,44 +349,153 @@ export class CropInstanceManager {
     const previousModels = this.models;
     this.tileGeneration++;
     this.cancelQueuedAndPending();
-    for (const [key, tile] of this.loaded) this.dropTile(key, tile);
+    this.loaded.clear();
     this.baseUrl = baseUrl;
     this.models = nextModels;
     this.manifest = manifest;
     previousModels?.dispose();
+    this.rebuildGroupMeshes();
 
-    // Whole-AOI coverage: queue every tile (nearest to the AOI centre first).
-    // Far-field records are sparse by construction, so the full payload stays
-    // within the §20 transfer budget.
+    // Queue tiles inside the current view window (nearest first). The window
+    // is recalculated from camera altitude/target on enable and on movement;
+    // at overview it covers the whole AOI, while zoomed-in views load only
+    // the local tiles.
     this.tileSizeM = manifest.tileSizeM ?? 1000;
+    this.windowRadius = Number.NaN;
     this.requeueMissingTiles();
     this.pumpQueue();
+    this.markAllDirty();
   }
 
-  /** Queue every manifest tile that is neither loaded nor in flight. */
+  /** Queue missing tiles inside the current focus window, nearest first. */
   private requeueMissingTiles(): void {
     if (!this.manifest || this.disposed) return;
+    const center = this.focusCenter();
+    const radius = this.currentFocusRadius() * FOCUS_KEEP_FACTOR;
     for (const [key, entry] of Object.entries(this.manifest.tiles)) {
       if (this.loaded.has(key) || this.pending.has(key) || this.queued.has(key)) continue;
       if (!MAP_LAYER_GROUPS.includes(key.split("/")[0] as CropGroup)) continue;
+      const bounds = tileEntryBounds(entry, this.tileSizeM);
+      if (
+        distanceToBoundsXZ(bounds.minX, bounds.maxX, bounds.minZ, bounds.maxZ, center.x, center.z) >
+        radius
+      ) {
+        continue;
+      }
       this.queued.add(key);
       this.queue.push([key, entry]);
     }
     this.queue.sort(
-      (a, b) => tileCentreDistanceSquared(a[1], this.tileSizeM) - tileCentreDistanceSquared(b[1], this.tileSizeM),
+      (a, b) =>
+        tileEntryDistanceToPoint(a[1], this.tileSizeM, center.x, center.z) -
+        tileEntryDistanceToPoint(b[1], this.tileSizeM, center.x, center.z),
     );
+  }
+
+  private focusCenter(): THREE.Vector3 {
+    if (Number.isFinite(this.lastViewTarget.x)) return this.lastViewTarget;
+    if (Number.isFinite(this.lastCameraPosition.x)) return this.lastCameraPosition;
+    return new THREE.Vector3(0, 0, 0);
+  }
+
+  private focusRadiusForAltitude(altitude: number): number {
+    return THREE.MathUtils.clamp(
+      altitude * FOCUS_RADIUS_FACTOR,
+      FOCUS_RADIUS_MIN_M,
+      FOCUS_RADIUS_MAX_M,
+    );
+  }
+
+  private currentFocusRadius(): number {
+    const altitude = Number.isFinite(this.lastCameraPosition.y)
+      ? this.lastCameraPosition.y
+      : 14000;
+    return this.focusRadiusForAltitude(altitude);
+  }
+
+  /**
+   * Keeps loaded/queued tiles inside the view-dependent window and drops
+   * tiles beyond the hysteresis margin when zooming in. Called on camera
+   * movement; cheap (scans 99 manifest entries + loaded tiles).
+   */
+  private updateTileWindow(): void {
+    if (this.disposed || !this.enabled || !this.manifest || !this.models) return;
+    const center = this.focusCenter();
+    const radius = this.currentFocusRadius();
+    if (
+      Number.isFinite(this.windowRadius) &&
+      Math.hypot(center.x - this.windowCenter.x, center.z - this.windowCenter.z) < 25 &&
+      Math.abs(radius - this.windowRadius) < Math.max(25, radius * 0.02)
+    ) {
+      return;
+    }
+    this.windowCenter.copy(center);
+    this.windowRadius = radius;
+    const keepRadius = radius * FOCUS_KEEP_FACTOR;
+
+    if (this.loaded.size > 4) {
+      for (const [key, tile] of [...this.loaded]) {
+        const distance = distanceToBoundsXZ(
+          tile.minX,
+          tile.maxX,
+          tile.minZ,
+          tile.maxZ,
+          center.x,
+          center.z,
+        );
+        if (distance > keepRadius) this.dropTile(key, tile);
+      }
+    }
+
+    this.queue = this.queue.filter(([key, entry]) => {
+      const bounds = tileEntryBounds(entry, this.tileSizeM);
+      const keep =
+        distanceToBoundsXZ(bounds.minX, bounds.maxX, bounds.minZ, bounds.maxZ, center.x, center.z) <=
+        keepRadius;
+      if (!keep) this.queued.delete(key);
+      return keep;
+    });
+
+    for (const [key, controller] of [...this.controllers]) {
+      const entry = this.manifest.tiles[key];
+      if (!entry) continue;
+      const bounds = tileEntryBounds(entry, this.tileSizeM);
+      const distance = distanceToBoundsXZ(
+        bounds.minX,
+        bounds.maxX,
+        bounds.minZ,
+        bounds.maxZ,
+        center.x,
+        center.z,
+      );
+      if (distance > keepRadius) {
+        controller.abort();
+        this.controllers.delete(key);
+      }
+    }
+
+    this.requeueMissingTiles();
+    this.pumpQueue();
   }
 
   setEnabled(enabled: boolean): void {
     if (this.disposed) return;
     this.enabled = enabled;
     this.root.visible = enabled;
+    for (const [group, meshes] of this.groupMeshes) {
+      const visible = enabled && (this.groupEnabled.get(group) ?? false);
+      meshes.standMesh.visible = visible;
+      meshes.markerMesh.visible = visible;
+      meshes.standOutline.visible = visible;
+    }
     if (!enabled) {
       this.cancelQueuedAndPending();
     } else {
-      // Re-queue any tiles the previous off-cycle cancelled (load-all model).
-      this.requeueMissingTiles();
-      this.pumpQueue();
+      // Resolve the view window at enable time so a zoomed-in preset loads
+      // only its local tiles instead of the full AOI.
+      this.windowRadius = Number.NaN;
+      this.updateTileWindow();
+      this.markAllDirty();
     }
     this.onVisualChange?.();
   }
@@ -360,37 +511,36 @@ export class CropInstanceManager {
     const nextModels = buildCropModels(lowPower, false);
     const previousModels = this.models;
     this.models = nextModels;
-    for (const tile of this.loaded.values()) {
-      tile.standMesh.geometry = nextModels.stand.get(tile.group)!;
-      tile.markerMesh.geometry = nextModels.marker.get(tile.group)!;
-      tile.standOutline.geometry = nextModels.stand.get(tile.group)!;
-      tile.markerOutline.geometry = nextModels.stand.get(tile.group)!;
-      tile.standMesh.material = nextModels.materials.get(tile.group)!;
-      tile.markerMesh.material = nextModels.materials.get(tile.group)!;
-    }
     previousModels.dispose();
-    this.rebuildLoadedMeshesForProfile();
-    this.requeueMissingTiles();
-    this.pumpQueue();
-    this.refillAll();
+    this.rebuildGroupMeshes();
+    if (this.enabled) {
+      this.windowRadius = Number.NaN;
+      this.updateTileWindow();
+    } else {
+      this.requeueMissingTiles();
+      this.pumpQueue();
+    }
+    this.markAllDirty();
     this.onVisualChange?.();
   }
 
   setDensity(density: number): void {
     this.density = THREE.MathUtils.clamp(density, 0, 1);
-    this.refillAll();
+    this.markAllDirty();
   }
 
   /** Far-marker density slider: 1 = base stride, 0 = half the markers. */
   setMarkerDensity(markerDensity: number): void {
     this.markerDensity = THREE.MathUtils.clamp(markerDensity, 0, 1);
-    this.refillAll();
+    this.markersDirty = true;
+    this.scheduleRefill();
   }
 
   /** Far-marker size slider (multiplier on the altitude-normalised scale). */
   setMarkerSize(markerSize: number): void {
     this.markerSize = THREE.MathUtils.clamp(markerSize, 0.5, 2.5);
-    this.refillAll();
+    this.markersDirty = true;
+    this.scheduleRefill();
   }
 
   /** Display-only colour salience for the class materials (legend untouched). */
@@ -406,37 +556,62 @@ export class CropInstanceManager {
   setPresentationScale(nearScale: number, farScale = 1): void {
     this.nearScale = THREE.MathUtils.clamp(nearScale, 0.5, 2.5);
     this.farScale = THREE.MathUtils.clamp(farScale, 0.5, 2.5);
-    this.refillAll();
+    this.standsDirty = true;
+    this.markersDirty = true;
+    this.scheduleRefill();
   }
 
   setExaggeration(exaggeration: number): void {
     this.exaggeration = THREE.MathUtils.clamp(exaggeration, 0.25, 10);
-    this.refillAll();
+    this.standsDirty = true;
+    this.scheduleRefill();
   }
 
   async update(camera: THREE.PerspectiveCamera, viewTarget?: THREE.Vector3): Promise<void> {
-    if (!this.enabled || !this.manifest || !this.models || this.disposed) return;
+    if (!this.manifest || !this.models || this.disposed) return;
     const target = viewTarget ?? this.inferViewTarget(camera);
+    const first = !Number.isFinite(this.lastCameraPosition.x);
+    const altitudeChanged =
+      first ||
+      Math.abs(camera.position.y - this.lastCameraPosition.y) > ALTITUDE_REFILL_THRESHOLD_M;
     const moved =
-      !Number.isFinite(this.lastCameraPosition.x) ||
+      first ||
       camera.position.distanceTo(this.lastCameraPosition) > POSITION_REFILL_THRESHOLD_M ||
-      Math.abs(camera.position.y - this.lastCameraPosition.y) > ALTITUDE_REFILL_THRESHOLD_M ||
       target.distanceTo(this.lastViewTarget) > POSITION_REFILL_THRESHOLD_M;
     if (moved) {
       this.lastCameraPosition.copy(camera.position);
       this.lastViewTarget.copy(target);
     }
+    // Track the view even while the layer is off so enabling it at a
+    // zoomed-in preset starts with the local window, not the whole AOI.
+    if (!this.enabled) return;
+    if (moved || altitudeChanged) this.updateTileWindow();
     this.pumpQueue();
-    if (moved) this.refillAll();
+    if (moved) this.standsDirty = true;
+    if (altitudeChanged) this.markersDirty = true;
+    if (moved || altitudeChanged) {
+      // Camera changes are already frame-paced; flush immediately so the
+      // current frame uses the new LOD instead of showing a stale one.
+      if (this.refillTimer !== null) {
+        clearTimeout(this.refillTimer);
+        this.refillTimer = null;
+      }
+      this.flushRefills();
+    }
   }
 
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    if (this.refillTimer !== null) {
+      clearTimeout(this.refillTimer);
+      this.refillTimer = null;
+    }
     this.manifestGeneration++;
     this.tileGeneration++;
     this.cancelQueuedAndPending();
-    for (const [key, tile] of this.loaded) this.dropTile(key, tile);
+    this.loaded.clear();
+    this.disposeGroupMeshes();
     this.models?.dispose();
     this.outlineMaterial.dispose();
     this.models = null;
@@ -451,71 +626,109 @@ export class CropInstanceManager {
 
   private tileSizeM = 1000;
 
-  private refillAll(): void {
-    if (!Number.isFinite(this.lastCameraPosition.x)) return;
-    let remainingNear = this.lowPower ? this.maxNearBladesLowPower : this.maxNearBladesStandard;
-    const ordered = [...this.loaded.values()].sort((a, b) => {
-      const ac = tileCentre(a);
-      const bc = tileCentre(b);
-      return ac.distanceToSquared(this.lastViewTarget) - bc.distanceToSquared(this.lastViewTarget);
-    });
-    for (const tile of ordered) remainingNear -= this.refill(tile, remainingNear);
+  private markAllDirty(): void {
+    this.standsDirty = true;
+    this.markersDirty = true;
+    this.scheduleRefill();
+  }
+
+  /**
+   * Coalesces refills into one timeout tick. Tile loads and camera changes
+   * arrive asynchronously; refilling per tile was O(tiles²) and forced a
+   * redraw for every arrival.
+   */
+  private scheduleRefill(): void {
+    if (this.disposed || this.refillTimer !== null) return;
+    // Coalesce bursts of tile arrivals in the browser (≈8 updates/s) instead
+    // of refilling + redrawing for every one of the 99 tiles. Node tests get
+    // an immediate tick so their 30 ms settle window stays deterministic.
+    const delayMs = typeof window === "undefined" ? 0 : 400;
+    this.refillTimer = setTimeout(() => {
+      this.refillTimer = null;
+      this.flushRefills();
+    }, delayMs);
+  }
+
+  private flushRefills(): void {
+    if (this.disposed) return;
+    const stands = this.standsDirty;
+    const markers = this.markersDirty;
+    if (!stands && !markers) return;
+    this.standsDirty = false;
+    this.markersDirty = false;
+    if (stands) this.refillStands();
+    if (markers) {
+      const now = performance.now();
+      const interval = typeof window === "undefined" ? 0 : MARKER_REFILL_INTERVAL_MS;
+      if (now - this.lastMarkerRefillAt < interval) {
+        // Defer: keep the dirty flag and let the trailing timer finish the
+        // marker LOD once the frame budget has recovered.
+        this.markersDirty = true;
+        this.scheduleRefill();
+      } else {
+        this.refillMarkers();
+        this.lastMarkerRefillAt = now;
+      }
+    }
     this.onVisualChange?.();
   }
 
-  private refill(tile: LoadedInstances, nearBudget: number): number {
-    if (!this.models || this.density <= 0) {
-      tile.standMesh.count = 0;
-      tile.markerMesh.count = 0;
-      tile.standOutline.count = 0;
-      tile.markerOutline.count = 0;
-      tile.standMesh.instanceMatrix.needsUpdate = true;
-      tile.markerMesh.instanceMatrix.needsUpdate = true;
-      this.refreshBounds(tile);
-      return 0;
+  /**
+   * Near-range blades: only tiles intersecting the camera's near radius are
+   * scanned, and the global budget stops early. Far markers are untouched.
+   */
+  private refillStands(): void {
+    const cam = this.lastCameraPosition;
+    if (!this.enabled || !this.models || this.density <= 0 || !Number.isFinite(cam.x)) {
+      for (const meshes of this.groupMeshes.values()) {
+        meshes.standMesh.count = 0;
+        meshes.standOutline.count = 0;
+        meshes.standMesh.instanceMatrix.needsUpdate = true;
+      }
+      this.standCounts.clear();
+      return;
     }
-    const densityStride = Math.max(1, Math.ceil(1 / this.density));
-    const altitude = this.lastCameraPosition.y;
-    const baseStride = markerStrideForAltitude(altitude);
-    const markerStride = Math.round(
-      Math.max(
-        MIN_MARKER_STRIDE,
-        densityStride * baseStride * (this.lowPower ? 3 : 1) * (2 - this.markerDensity),
-      ),
-    );
     const nearRadius = this.lowPower ? NEAR_RADIUS_LOW_POWER : NEAR_RADIUS_STANDARD;
-    const bladesPerRecord = (this.lowPower ? BLADES_PER_RECORD_LOW_POWER : BLADES_PER_RECORD_STANDARD)[tile.group];
-    const scatter = BLADE_SCATTER_M[tile.group];
-    const bladeFootprint = BLADE_FOOTPRINT[tile.group];
-    const geometryHeight = this.models.standHeight.get(tile.group) ?? 1;
-    const markerNormalisation = Math.max(1, markerTargetHeightM(altitude) / geometryHeight);
+    const densityStride = Math.max(1, Math.ceil(1 / this.density));
+    const bladesByGroup = this.lowPower ? BLADES_PER_RECORD_LOW_POWER : BLADES_PER_RECORD_STANDARD;
+    const counts = new Map<CropGroup, number>();
+    for (const group of this.groupMeshes.keys()) counts.set(group, 0);
+    let remainingNear = this.lowPower ? this.maxNearBladesLowPower : this.maxNearBladesStandard;
+    const ordered = [...this.loaded.values()].sort(
+      (a, b) => tileCentreDistanceSquared(a, cam) - tileCentreDistanceSquared(b, cam),
+    );
+    const rejectDistanceSq = (nearRadius + 64) * (nearRadius + 64);
     const matrix = new THREE.Matrix4();
     const quaternion = new THREE.Quaternion();
     const position = new THREE.Vector3();
     const scale = new THREE.Vector3();
     const up = new THREE.Vector3(0, 1, 0);
-    let standCount = 0;
-    let markerCount = 0;
 
-    for (let i = 0; i < tile.count; i += densityStride) {
-      const x = tile.records[i * 5] ?? 0;
-      const z = tile.records[i * 5 + 1] ?? 0;
-      const recordY = tile.records[i * 5 + 2] ?? 0;
-      const sampledGround = this.terrainHeightSampler?.(x, z);
-      const y = sampledGround ?? recordY;
-      const rotation = tile.records[i * 5 + 3] ?? 0;
-      const recordScale = tile.records[i * 5 + 4] ?? 1;
-      const groundWorldY = y * this.terrainScale;
-      const worldDistance = Math.hypot(
-        x - this.lastCameraPosition.x,
-        groundWorldY - this.lastCameraPosition.y,
-        z - this.lastCameraPosition.z,
-      );
-
-      if (worldDistance < nearRadius && standCount < nearBudget) {
+    for (const tile of ordered) {
+      if (remainingNear <= 0) break;
+      const meshes = this.groupMeshes.get(tile.group);
+      if (!meshes || !meshes.standMesh.visible) continue;
+      const dx = cam.x < tile.minX ? tile.minX - cam.x : cam.x > tile.maxX ? cam.x - tile.maxX : 0;
+      const dz = cam.z < tile.minZ ? tile.minZ - cam.z : cam.z > tile.maxZ ? cam.z - tile.maxZ : 0;
+      if (dx * dx + dz * dz > rejectDistanceSq) continue;
+      const bladesPerRecord = bladesByGroup[tile.group];
+      const scatter = BLADE_SCATTER_M[tile.group];
+      const bladeFootprint = BLADE_FOOTPRINT[tile.group];
+      const cap = meshes.standMesh.instanceMatrix.count;
+      let standCount = counts.get(tile.group) ?? 0;
+      for (let i = 0; i < tile.count && standCount < cap && remainingNear > 0; i += densityStride) {
+        const x = tile.records[i * 5] ?? 0;
+        const z = tile.records[i * 5 + 1] ?? 0;
+        const recordY = tile.records[i * 5 + 2] ?? 0;
+        const y = this.terrainHeightSampler?.(x, z) ?? recordY;
+        const groundWorldY = y * this.terrainScale;
+        const worldDistance = Math.hypot(x - cam.x, groundWorldY - cam.y, z - cam.z);
+        if (worldDistance >= nearRadius) continue;
+        const rotation = tile.records[i * 5 + 3] ?? 0;
+        const recordScale = tile.records[i * 5 + 4] ?? 1;
         for (
           let bladeIndex = 0;
-          bladeIndex < bladesPerRecord && standCount < nearBudget;
+          bladeIndex < bladesPerRecord && standCount < cap && remainingNear > 0;
           bladeIndex++
         ) {
           const phase = stablePhase(i, bladeIndex);
@@ -524,8 +737,6 @@ export class CropInstanceManager {
           const pz = z + Math.sin(phase) * radius;
           const bladeGround = this.terrainHeightSampler?.(px, pz) ?? y;
           const sizeVariation = 0.8 + stableUnit(i, bladeIndex, 31) * 0.42;
-          // Near-range blade stands: same scale-proportional ground lift as
-          // the far clump markers below (groundLift / task-6 depth strategy).
           position.set(px, bladeGround * this.terrainScale + this.groundLift(), pz);
           quaternion.setFromAxisAngle(up, rotation + stablePhase(i, bladeIndex + 5));
           scale.set(
@@ -534,60 +745,124 @@ export class CropInstanceManager {
             recordScale * bladeFootprint * sizeVariation * this.nearScale,
           );
           matrix.compose(position, quaternion, scale);
-          tile.standMesh.setMatrixAt(standCount++, matrix);
+          meshes.standMesh.setMatrixAt(standCount++, matrix);
+          remainingNear--;
         }
       }
-      if (i % markerStride === 0) {
-        // "一丛丛庄稼": scatter plant clumps around each record so fields read
-        // as a vegetation blanket. Ground uses the baked record elevation
-        // (exact DTM sample from data-prep) — no live sampler on this hot
-        // path; live sampling only for close-range clumps on slopes.
-        const clumps = this.lowPower ? CLUMPS_PER_RECORD_LOW_POWER : CLUMPS_PER_RECORD_STANDARD;
-        const scatter = CLUMP_SCATTER_M[tile.group];
-        const markerNormalisationBase = markerNormalisation * recordScale * this.markerSize * this.farScale;
-        for (let clumpIndex = 0; clumpIndex < clumps; clumpIndex++) {
-          if (markerCount >= tile.markerMesh.instanceMatrix.count) break;
+      counts.set(tile.group, standCount);
+    }
+
+    for (const [group, meshes] of this.groupMeshes) {
+      const n = counts.get(group) ?? 0;
+      meshes.standMesh.count = n;
+      meshes.standOutline.count = n;
+      meshes.standMesh.instanceMatrix.needsUpdate = true;
+      this.standCounts.set(group, n);
+    }
+  }
+
+  /**
+   * Far clump markers: independent of camera position (baked DTM heights) so
+   * horizontal pans/zooms do not rebuild them; only altitude and marker
+   * settings trigger this path. Records are stepped by markerStride directly
+   * instead of scanning every record.
+   */
+  private refillMarkers(): void {
+    if (!this.enabled || !this.models || this.density <= 0) {
+      for (const meshes of this.groupMeshes.values()) {
+        meshes.markerMesh.count = 0;
+        meshes.markerMesh.instanceMatrix.needsUpdate = true;
+      }
+      this.markerCounts.clear();
+      return;
+    }
+    const altitude = Number.isFinite(this.lastCameraPosition.y) ? this.lastCameraPosition.y : 14000;
+    const densityStride = Math.max(1, Math.ceil(1 / this.density));
+    const baseStride = markerStrideForAltitude(altitude);
+    const markerStride = Math.round(
+      Math.max(
+        MIN_MARKER_STRIDE,
+        densityStride * baseStride * (this.lowPower ? 3 : 1.5) * (2 - this.markerDensity),
+      ),
+    );
+    const clumps = this.lowPower ? CLUMPS_PER_RECORD_LOW_POWER : CLUMPS_PER_RECORD_STANDARD;
+    const focus = this.focusCenter();
+    const focusRadius = this.currentFocusRadius();
+    const localDense = altitude < LOCAL_DENSE_ALTITUDE;
+    const counts = new Map<CropGroup, number>();
+    for (const group of this.groupMeshes.keys()) counts.set(group, 0);
+    const matrix = new THREE.Matrix4();
+    const quaternion = new THREE.Quaternion();
+    const position = new THREE.Vector3();
+    const scale = new THREE.Vector3();
+    const up = new THREE.Vector3(0, 1, 0);
+
+    for (const tile of this.loaded.values()) {
+      const meshes = this.groupMeshes.get(tile.group);
+      if (!meshes || !meshes.markerMesh.visible) continue;
+      const tileDistance = distanceToBoundsXZ(
+        tile.minX,
+        tile.maxX,
+        tile.minZ,
+        tile.maxZ,
+        focus.x,
+        focus.z,
+      );
+      if (tileDistance > focusRadius * FOCUS_KEEP_FACTOR) continue;
+      let stride = markerStride;
+      if (tileDistance > focusRadius) {
+        stride = markerStride * FRINGE_MARKER_STRIDE_FACTOR;
+      } else if (localDense) {
+        stride = Math.max(1, Math.round(markerStride * 0.5));
+      }
+      const geometryHeight = this.models.standHeight.get(tile.group) ?? 1;
+      const markerNormalisation = Math.max(1, markerTargetHeightM(altitude) / geometryHeight);
+      const scatter = CLUMP_SCATTER_M[tile.group];
+      const cap = meshes.markerMesh.instanceMatrix.count;
+      let markerCount = counts.get(tile.group) ?? 0;
+      for (let i = 0; i < tile.count; i += stride) {
+        if (markerCount >= cap) break;
+        const x = tile.records[i * 5] ?? 0;
+        const z = tile.records[i * 5 + 1] ?? 0;
+        const recordY = tile.records[i * 5 + 2] ?? 0;
+        const rotation = tile.records[i * 5 + 3] ?? 0;
+        const recordScale = tile.records[i * 5 + 4] ?? 1;
+        const markerNormalisationBase =
+          markerNormalisation * recordScale * this.markerSize * this.farScale;
+        for (let clumpIndex = 0; clumpIndex < clumps && markerCount < cap; clumpIndex++) {
           const clumpPhase = stablePhase(i, clumpIndex + 9);
           const clumpRadius = scatter * Math.sqrt(stableUnit(i, clumpIndex, 91));
           const px = x + Math.cos(clumpPhase) * clumpRadius;
           const pz = z + Math.sin(clumpPhase) * clumpRadius;
-          const clumpGround =
-            worldDistance < 1200 ? (this.terrainHeightSampler?.(px, pz) ?? y) : y;
           const sizeVariation = 0.82 + stableUnit(i, clumpIndex + 3, 53) * 0.36;
           const markerScale = Math.min(
             markerNormalisationBase * sizeVariation,
             MARKER_TARGET_MAX_M / geometryHeight,
           );
-          position.set(
-            px,
-            // Scale-proportional ground lift (unified with the stand path):
-            // keeps clumps above the LOD-swapped terrain surface at every
-            // exaggeration setting instead of the old fixed 0.06 m.
-            clumpGround * this.terrainScale + this.groundLift(),
-            pz,
-          );
+          position.set(px, recordY * this.terrainScale + this.groundLift(), pz);
           quaternion.setFromAxisAngle(up, rotation + stablePhase(i, clumpIndex + 13));
           scale.setScalar(markerScale);
           matrix.compose(position, quaternion, scale);
-          tile.markerMesh.setMatrixAt(markerCount++, matrix);
+          meshes.markerMesh.setMatrixAt(markerCount++, matrix);
         }
       }
+      counts.set(tile.group, markerCount);
     }
 
-    tile.standMesh.count = standCount;
-    tile.markerMesh.count = markerCount;
-    tile.standOutline.count = standCount;
-    tile.markerOutline.count = markerCount;
-    tile.standMesh.instanceMatrix.needsUpdate = true;
-    tile.markerMesh.instanceMatrix.needsUpdate = true;
-    this.refreshBounds(tile);
-    return standCount;
-  }
-
-  private refreshBounds(tile: LoadedInstances): void {
-    for (const mesh of [tile.standMesh, tile.markerMesh, tile.standOutline, tile.markerOutline]) {
-      mesh.computeBoundingBox();
-      mesh.computeBoundingSphere();
+    for (const [group, meshes] of this.groupMeshes) {
+      const n = counts.get(group) ?? 0;
+      meshes.markerMesh.count = n;
+      meshes.markerMesh.instanceMatrix.needsUpdate = true;
+      // Rendering uses frustumCulled=false (AOI-wide mesh), so bounds are not
+      // needed for culling; compute once for tests/debug without paying for
+      // a 72k-instance bounding-box pass on every altitude tick.
+      if (
+        n > 0 &&
+        (meshes.markerMesh.boundingBox === null || meshes.markerMesh.boundingBox.isEmpty())
+      ) {
+        meshes.markerMesh.computeBoundingBox();
+      }
+      this.markerCounts.set(group, n);
     }
   }
 
@@ -640,37 +915,6 @@ export class CropInstanceManager {
     const records = new Float32Array(blob);
     const group = key.split("/")[0] as CropGroup;
     if (!MAP_LAYER_GROUPS.includes(group)) return;
-    const models = this.models;
-    if (!models) return;
-    const standGeometry = models.stand.get(group);
-    const markerGeometry = models.marker.get(group);
-    const material = models.materials.get(group);
-    if (!standGeometry || !markerGeometry || !material) {
-      throw new Error(`unknown crop model group ${group}`);
-    }
-
-    const bladesPerRecord = (this.lowPower ? BLADES_PER_RECORD_LOW_POWER : BLADES_PER_RECORD_STANDARD)[group];
-    const clumps = this.lowPower ? CLUMPS_PER_RECORD_LOW_POWER : CLUMPS_PER_RECORD_STANDARD;
-    const markerCapacity = Math.ceil(entry.instances / MIN_MARKER_STRIDE) * clumps + 8;
-    const standMesh = new THREE.InstancedMesh(standGeometry, material, entry.instances * bladesPerRecord);
-    const markerMesh = new THREE.InstancedMesh(markerGeometry, material, markerCapacity);
-    const standOutline = new THREE.InstancedMesh(standGeometry, this.outlineMaterial, entry.instances * bladesPerRecord);
-    const markerOutline = new THREE.InstancedMesh(markerGeometry, this.outlineMaterial, markerCapacity);
-    standOutline.name = `${group}-stand-crop-outline`;
-    markerOutline.name = `${group}-marker-crop-outline`;
-    standOutline.instanceMatrix = standMesh.instanceMatrix;
-    markerOutline.instanceMatrix = markerMesh.instanceMatrix;
-    standOutline.scale.setScalar(OUTLINE_SCALE);
-    markerOutline.scale.setScalar(OUTLINE_SCALE);
-    const visible = this.enabled && (this.groupEnabled.get(group) ?? false);
-    for (const mesh of [standOutline, markerOutline, standMesh, markerMesh]) {
-      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      mesh.renderOrder = 3;
-      mesh.castShadow = false;
-      mesh.receiveShadow = false;
-      mesh.frustumCulled = true;
-      mesh.visible = visible;
-    }
 
     let minX = Infinity;
     let maxX = -Infinity;
@@ -690,62 +934,98 @@ export class CropInstanceManager {
       maxX,
       minZ,
       maxZ,
-      standMesh,
-      markerMesh,
-      standOutline,
-      markerOutline,
       records,
       count: entry.instances,
     };
-    if (!this.canInstall(generation, signal)) {
-      standMesh.dispose();
-      markerMesh.dispose();
-      standOutline.dispose();
-      markerOutline.dispose();
-      return;
-    }
-    this.root.add(markerOutline, standOutline, markerMesh, standMesh);
+    if (!this.canInstall(generation, signal)) return;
     this.loaded.set(key, tile);
-    this.refillAll();
-    this.onVisualChange?.();
+    this.standsDirty = true;
+    this.markersDirty = true;
+    this.scheduleRefill();
   }
 
   private canInstall(generation: number, signal: AbortSignal): boolean {
     return !this.disposed && this.enabled && !signal.aborted && generation === this.tileGeneration;
   }
 
-  private rebuildLoadedMeshesForProfile(): void {
+  /**
+   * One InstancedMesh per crop group (instead of four per 1 km tile) keeps
+   * the draw-call count at ~8–12 even with the full AOI enabled. Matrices are
+   * packed from slot 0 on every refill; capacities are bounded by the near
+   * blade budget / minimum marker stride.
+   */
+  private rebuildGroupMeshes(): void {
+    this.disposeGroupMeshes();
     const models = this.models;
-    if (!models) return;
-    for (const tile of this.loaded.values()) {
-      const bladesPerRecord = (this.lowPower ? BLADES_PER_RECORD_LOW_POWER : BLADES_PER_RECORD_STANDARD)[tile.group];
-      const clumps = this.lowPower ? CLUMPS_PER_RECORD_LOW_POWER : CLUMPS_PER_RECORD_STANDARD;
-      const markerCapacity = Math.ceil(tile.count / MIN_MARKER_STRIDE) * clumps + 8;
-      const replacement = new THREE.InstancedMesh(
-        models.stand.get(tile.group)!,
-        models.materials.get(tile.group)!,
-        tile.count * bladesPerRecord,
-      );
-      replacement.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      replacement.renderOrder = 3;
-      replacement.frustumCulled = true;
-      const outlineReplacement = new THREE.InstancedMesh(
-        models.stand.get(tile.group)!,
-        this.outlineMaterial,
-        tile.count * bladesPerRecord,
-      );
-      outlineReplacement.name = `${tile.group}-stand-crop-outline`;
-      outlineReplacement.instanceMatrix = replacement.instanceMatrix;
-      outlineReplacement.scale.setScalar(OUTLINE_SCALE);
-      outlineReplacement.renderOrder = 3;
-      outlineReplacement.frustumCulled = true;
-      this.root.remove(tile.standMesh, tile.standOutline);
-      tile.standMesh.dispose();
-      tile.standOutline.dispose();
-      tile.standMesh = replacement;
-      tile.standOutline = outlineReplacement;
-      this.root.add(outlineReplacement, replacement);
+    const manifest = this.manifest;
+    if (!models || !manifest) return;
+    const totals = new Map<CropGroup, { total: number; tiles: number }>();
+    for (const [key, entry] of Object.entries(manifest.tiles)) {
+      const group = key.split("/")[0] as CropGroup;
+      if (!MAP_LAYER_GROUPS.includes(group)) continue;
+      const current = totals.get(group) ?? { total: 0, tiles: 0 };
+      current.total += entry.instances;
+      current.tiles += 1;
+      totals.set(group, current);
     }
+    const bladesByGroup = this.lowPower ? BLADES_PER_RECORD_LOW_POWER : BLADES_PER_RECORD_STANDARD;
+    const clumps = this.lowPower ? CLUMPS_PER_RECORD_LOW_POWER : CLUMPS_PER_RECORD_STANDARD;
+    const minStride = MIN_MARKER_STRIDE * (this.lowPower ? 3 : 1);
+    const nearBudget = this.lowPower ? this.maxNearBladesLowPower : this.maxNearBladesStandard;
+    for (const group of MAP_LAYER_GROUPS) {
+      const info = totals.get(group);
+      if (!info || info.total <= 0) continue;
+      const standGeometry = models.stand.get(group);
+      const markerGeometry = models.marker.get(group);
+      const material = models.materials.get(group);
+      if (!standGeometry || !markerGeometry || !material) continue;
+      const blades = bladesByGroup[group];
+      const standCapacity = Math.max(
+        1,
+        Math.min(info.total * blades, nearBudget + 1024),
+      );
+      const markerCapacity = Math.max(
+        1,
+        Math.ceil(info.total / minStride) * clumps + info.tiles * clumps + 16,
+      );
+      const standMesh = new THREE.InstancedMesh(standGeometry, material, standCapacity);
+      const markerMesh = new THREE.InstancedMesh(markerGeometry, material, markerCapacity);
+      const standOutline = new THREE.InstancedMesh(
+        standGeometry,
+        this.outlineMaterial,
+        standCapacity,
+      );
+      standOutline.name = `${group}-stand-crop-outline`;
+      standOutline.instanceMatrix = standMesh.instanceMatrix;
+      standOutline.scale.setScalar(OUTLINE_SCALE);
+      const visible = this.enabled && (this.groupEnabled.get(group) ?? false);
+      for (const mesh of [standOutline, standMesh, markerMesh]) {
+        mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        mesh.renderOrder = 3;
+        mesh.castShadow = false;
+        mesh.receiveShadow = false;
+        mesh.frustumCulled = false;
+        mesh.visible = visible;
+      }
+      // Outline first so test/code that looks for the first non-outline mesh
+      // finds the matching stand mesh sharing its instanceMatrix.
+      this.root.add(standOutline, standMesh, markerMesh);
+      this.groupMeshes.set(group, { standMesh, markerMesh, standOutline });
+      this.standCounts.set(group, 0);
+      this.markerCounts.set(group, 0);
+    }
+  }
+
+  private disposeGroupMeshes(): void {
+    for (const meshes of this.groupMeshes.values()) {
+      this.root.remove(meshes.standOutline, meshes.standMesh, meshes.markerMesh);
+      meshes.standOutline.dispose();
+      meshes.standMesh.dispose();
+      meshes.markerMesh.dispose();
+    }
+    this.groupMeshes.clear();
+    this.standCounts.clear();
+    this.markerCounts.clear();
   }
 
   private cancelQueuedAndPending(): void {
@@ -756,25 +1036,49 @@ export class CropInstanceManager {
   }
 
   private dropTile(key: string, tile: LoadedInstances): void {
-    this.root.remove(tile.standMesh, tile.markerMesh, tile.standOutline, tile.markerOutline);
-    tile.standMesh.dispose();
-    tile.markerMesh.dispose();
-    tile.standOutline.dispose();
-    tile.markerOutline.dispose();
     this.loaded.delete(key);
-    this.onVisualChange?.();
+    this.standsDirty = true;
+    this.markersDirty = true;
+    this.scheduleRefill();
   }
 }
 
-function tileCentre(tile: LoadedInstances): THREE.Vector3 {
-  return new THREE.Vector3((tile.minX + tile.maxX) / 2, 0, (tile.minZ + tile.maxZ) / 2);
+function tileCentreDistanceSquared(tile: LoadedInstances, point: THREE.Vector3): number {
+  const cx = (tile.minX + tile.maxX) / 2;
+  const cz = (tile.minZ + tile.maxZ) / 2;
+  return (cx - point.x) * (cx - point.x) + (cz - point.z) * (cz - point.z);
 }
 
-function tileCentreDistanceSquared(entry: TileEntry, tileSizeM: number): number {
-  // Rough AOI-centre distance for queue priority only (AOI centre ≈ origin).
-  const cx = entry.tileCol * tileSizeM + tileSizeM / 2 - 12500;
-  const cz = entry.tileRow * tileSizeM + tileSizeM / 2 - 12500;
-  return cx * cx + cz * cz;
+function tileEntryBounds(
+  entry: TileEntry,
+  tileSizeM: number,
+): { minX: number; maxX: number; minZ: number; maxZ: number } {
+  const minX = entry.tileCol * tileSizeM - 12500;
+  const minZ = entry.tileRow * tileSizeM - 12500;
+  return { minX, maxX: minX + tileSizeM, minZ, maxZ: minZ + tileSizeM };
+}
+
+function tileEntryDistanceToPoint(
+  entry: TileEntry,
+  tileSizeM: number,
+  x: number,
+  z: number,
+): number {
+  const bounds = tileEntryBounds(entry, tileSizeM);
+  return distanceToBoundsXZ(bounds.minX, bounds.maxX, bounds.minZ, bounds.maxZ, x, z);
+}
+
+function distanceToBoundsXZ(
+  minX: number,
+  maxX: number,
+  minZ: number,
+  maxZ: number,
+  x: number,
+  z: number,
+): number {
+  const dx = x < minX ? minX - x : x > maxX ? x - maxX : 0;
+  const dz = z < minZ ? minZ - z : z > maxZ ? z - maxZ : 0;
+  return Math.hypot(dx, dz);
 }
 
 function stableUnit(recordIndex: number, bladeIndex: number, salt: number): number {

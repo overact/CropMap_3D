@@ -36,14 +36,16 @@ describe('RenderProfileManager — explicit profiles', () => {
     expect(state.materialVariant).toBe('overlay-shader');
   });
 
-  it('LOW_POWER: forbids lod05, DPR cap 1.0, precomposed basic variant', () => {
+  it('LOW_POWER: forbids lod05, DPR cap 1.0, keeps the overlay shader variant', () => {
     const manager = new RenderProfileManager({ storage: fakeStorage(), detect: () => 'STANDARD' });
     manager.setProfile('LOW_POWER');
     const state = manager.getState();
     expect(state.resolved).toBe('LOW_POWER');
     expect(state.gates.lod05).toBe(false);
     expect(state.dprCap).toBe(1.0);
-    expect(state.materialVariant).toBe('precomposed-basic');
+    // The precomposed material path is not implemented yet; the profile
+    // must not claim a variant the app does not actually use.
+    expect(state.materialVariant).toBe('overlay-shader');
   });
 
   it('rejects unknown profiles with a readable error', () => {

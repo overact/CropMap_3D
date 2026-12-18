@@ -11,7 +11,7 @@ Wagga Wagga, NSW, Australia (EPSG:7855), combining:
   Cropland unresolved**,
 - AI-derived classification patches / optional field boundaries,
 - fixed crop-height presets (clearly labelled *not* field-measured),
-- distance-based crop representation (overlay → canopy → low-poly clusters),
+- distance-based crop representation (classification overlay → low-poly clump field + near folded-blade clusters),
 - click/hover inspection with full data provenance,
 - a low-power profile (no discrete GPU/CUDA/WebGPU required) and a 2D fallback
   when WebGL 2 is unavailable.
@@ -32,11 +32,13 @@ The displayed crop classes are exactly what the open 2021 products support:
 - Every height is a **fixed visual preset**; every boundary is AI-derived,
   **not** a cadastral or ownership boundary. The UI states both.
 
-## Terrain status (development fallback)
+## Terrain status
 
-The GEE 5 m DTM covers only **42.9 %** of the AOI (southern half). This build
-fills gaps with Copernicus GLO-30 (30 m, upsampled) and **marks that clearly**
-in the UI metadata and `stats/source_manifest.json`. See
+The terrain is a 5 m bare-earth DTM merged from official sources: Geoscience
+Australia 5 m LiDAR (42.8 % of the AOI) plus NSW Spatial Services 5 m elevation
+(57.3 % fill); small voids (< 2 %) are touched up from Copernicus GLO-30.
+The NSW stereo product includes canopy over forested hills while the GA LiDAR
+is bare-earth. See `terrain/terrain_manifest.json`,
 `docs/data-lineage.md` and `docs/dtm-official-source.md`.
 
 ## Run
@@ -51,8 +53,9 @@ npm run preview    # serve the production build
 
 ## Data pipeline (data-prep/)
 
-Python 3.12 env: `data-prep/environment.yml` (mamba) or
-`data-prep/requirements-lock.txt`. Earth Engine authentication:
+Python 3.14 env: `data-prep/environment.yml` (mamba) or
+`data-prep/requirements-lock.txt` (pip; rasterio bundles GDAL, no separate
+GDAL/osgeo install needed). Earth Engine authentication:
 
 ```bash
 earthengine authenticate     # one-time, interactive (opens browser)
@@ -65,14 +68,15 @@ python gee_preflight.py                    # measure availability (writes report
 python export_dtm.py                       # 5 m DTM (as-is, with gaps)
 python export_s2_rgb.py                    # 2021 S2 RGB (scene selection inside)
 python export_worldcover_worldcereal.py    # 10 m thematic rasters
-python export_dtm_fallback.py              # provisional hybrid DTM (fallback marked)
+python export_dtm_official.py              # official GA LiDAR + NSW 5 m DTM
+python merge_official_dtm.py               # merge official DTM pieces
 python build_classification.py             # coarse class maps (raw + display)
 python verify_alignment.py                 # fail-loud grid checks + QA overlay
 python build_terrain_pyramid.py            # uint16 quantised terrain tiles
 python build_textures.py                   # webp/png browser textures
 python build_crop_instances.py             # fields or classification patches
-python build_canopy_patches.py             # mid-range canopy geometry
 python run_ftw_fields.py                   # optional FTW boundary attempt
+python build_instance_placements.py        # AOI-wide crop placement tiles
 python query_crop_labels.py                # label audit (fine classifier gates)
 python extract_alphaearth_features.py      # optional experiment features
 python train_field_classifier.py           # optional, refuses without labels
@@ -97,7 +101,8 @@ tests/              # integration tests; unit tests colocated in src
 `npm run build` emits a fully static `dist/` (relative base path) suitable for
 GitHub Pages or Cloudflare Pages; no server component, no API keys, no
 client-side ML. Large directories (`public/data/wagga-2021/terrain`) are
-~66 MB total; individual files are well under hosting per-file limits.
+~45 MB total (delta-shuffle + zlib terrain tiles); individual files are well
+under hosting per-file limits.
 
 ## Documentation
 

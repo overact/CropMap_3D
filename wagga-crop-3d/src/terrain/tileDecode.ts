@@ -93,6 +93,10 @@ export function uint16LeToHeights(
 export interface TileDecodeMeta {
   elevationScale: number;
   elevationOffset: number;
+  /** Payload encoding; absent/raw = row-major little-endian uint16. */
+  encoding?: 'raw' | 'delta-shuffle';
+  /** Vertices per axis (needed for the row-delta decoder; inferred if omitted). */
+  vertices?: number;
 }
 
 /**
@@ -115,5 +119,42 @@ export async function decodeTile(
       inflater as unknown as ReadableWritablePair<Uint8Array, Uint8Array>,
     ),
   );
+  if (meta.encoding === 'delta-shuffle') {
+    return decodeDeltaShuffle(inflated, meta.elevationScale, meta.elevationOffset, meta.vertices);
+  }
   return uint16LeToHeights(inflated, meta.elevationScale, meta.elevationOffset);
+}
+
+/**
+ * Decodes the compact terrain payload: zlib-inflated bytes contain all low
+ * bytes followed by all high bytes of row-delta uint16 values (little-endian
+ * deltas along rows, modulo 65536). Reconstruction accumulates each column.
+ */
+export function decodeDeltaShuffle(
+  bytes: Uint8Array,
+  elevationScale: number,
+  elevationOffset: number,
+  vertices?: number,
+): Float32Array {
+  const count = Math.floor(bytes.byteLength / 2);
+  const n = vertices && vertices > 0 ? vertices : Math.round(Math.sqrt(count));
+  if (n <= 0 || n * n !== count) {
+    throw new Error(
+      `delta-shuffle payload has ${count} values; expected a square vertices x vertices grid`,
+    );
+  }
+  const heights = new Float32Array(count);
+  const acc = new Uint16Array(n);
+  const highBase = count;
+  for (let i = 0; i < n; i += 1) {
+    const rowBase = i * n;
+    for (let j = 0; j < n; j += 1) {
+      const k = rowBase + j;
+      const delta = (bytes[k] ?? 0) | ((bytes[highBase + k] ?? 0) << 8);
+      const value = ((acc[j] ?? 0) + delta) & 0xffff;
+      acc[j] = value;
+      heights[k] = value * elevationScale + elevationOffset;
+    }
+  }
+  return heights;
 }

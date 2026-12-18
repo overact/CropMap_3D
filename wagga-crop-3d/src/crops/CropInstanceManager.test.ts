@@ -74,6 +74,14 @@ describe("CropInstanceManager", () => {
       await manager.update(camera, new THREE.Vector3(4515, 0, -5500));
       await settleTiles();
       expect(visibleCounts(manager)).toContain(20);
+      const nearMeshes = manager.root.children.filter(
+        (child) => (child as THREE.InstancedMesh).count > 0,
+      ) as THREE.InstancedMesh[];
+      const nearOutline = nearMeshes.find((mesh) => mesh.name.includes("crop-outline"));
+      expect(nearOutline).toBeDefined();
+      expect(nearOutline!.instanceMatrix).toBe(
+        nearMeshes.find((mesh) => !mesh.name.includes("crop-outline"))!.instanceMatrix,
+      );
 
       camera.position.y = 1200;
       camera.lookAt(4515, 0, -5500);
@@ -113,15 +121,13 @@ describe("CropInstanceManager", () => {
       await settleTiles();
       expect(manager.loadedTileCount).toBe(1);
       expect(manager.instanceCount).toBeGreaterThan(0);
-      const visibleMeshes = manager.root.children.filter(
+      // Far views use one global marker mesh per crop group; the outline is
+      // reserved for near-range stands to keep far draw calls low.
+      const marker = manager.root.children.find(
         (child) => (child as THREE.InstancedMesh).count > 0,
-      ) as THREE.InstancedMesh[];
-      const outline = visibleMeshes.find((mesh) => mesh.name.includes("crop-outline"));
-      expect(outline).toBeDefined();
-      expect(outline!.count).toBeGreaterThan(0);
-      expect(outline!.instanceMatrix).toBe(visibleMeshes.find((mesh) => !mesh.name.includes("crop-outline"))!.instanceMatrix);
-      expect((outline!.material as THREE.MeshBasicMaterial).color.getHex()).toBe(0x5fd48a);
-      expect((outline!.material as THREE.MeshBasicMaterial).opacity).toBe(0.5);
+      ) as THREE.InstancedMesh;
+      expect(marker).toBeDefined();
+      expect(marker.name).not.toContain("crop-outline");
       manager.dispose();
     } finally {
       globalThis.fetch = originalFetch;
@@ -329,6 +335,66 @@ describe("CropInstanceManager", () => {
       await manager.update(camera, new THREE.Vector3(4500, 0, -5500));
       await settleTiles();
       expect(manager.instanceCount).toBe(0);
+      manager.dispose();
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  it("lazily loads only local tiles in a zoomed view and expands at overview", async () => {
+    const nearKey = "cereal/tile_7_17.bin.zlib";
+    const farKey = "cereal/tile_0_0.bin.zlib";
+    const manifest: InstanceManifest = {
+      focusArea: { blockRow: 3, blockCol: 8 },
+      recordBytes: 20,
+      totalInstances: 8,
+      tiles: {
+        [nearKey]: { instances: 4, tileRow: 7, tileCol: 17 },
+        [farKey]: { instances: 4, tileRow: 0, tileCol: 0 },
+      },
+    };
+    const nearRecords = await compressRecords([
+      [4500, -5500, 8, 0, 1],
+      [4510, -5500, 8, 0.5, 1],
+      [4520, -5500, 8, 1, 1],
+      [4530, -5500, 8, 1.5, 1],
+    ]);
+    const farRecords = await compressRecords([
+      [-12000, -12000, 8, 0, 1],
+      [-11990, -12000, 8, 0.5, 1],
+      [-11980, -12000, 8, 1, 1],
+      [-11970, -12000, 8, 1.5, 1],
+    ]);
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith("manifest.json")) return response(JSON.stringify(manifest), true);
+      return response(url.includes("tile_0_0") ? farRecords : nearRecords);
+    }) as typeof fetch;
+
+    try {
+      const manager = new CropInstanceManager({ sampleTerrainHeight: () => 8 });
+      await manager.load("/instances");
+      const camera = new THREE.PerspectiveCamera();
+      camera.position.set(4515, 20, -5490);
+      const target = new THREE.Vector3(4515, 0, -5500);
+      camera.lookAt(target);
+      // Track the close-up view while disabled, then enable there.
+      await manager.update(camera, target);
+      manager.setEnabled(true);
+      await manager.update(camera, target);
+      await settleTiles();
+      expect(manager.loadedTileCount).toBe(1);
+      const closeupInstances = manager.instanceCount;
+      expect(closeupInstances).toBeGreaterThan(0);
+
+      camera.position.set(0, 14000, 21000);
+      const overviewTarget = new THREE.Vector3(0, 0, -1500);
+      camera.lookAt(overviewTarget);
+      await manager.update(camera, overviewTarget);
+      await settleTiles();
+      expect(manager.loadedTileCount).toBe(2);
+      expect(manager.instanceCount).toBeLessThan(closeupInstances);
       manager.dispose();
     } finally {
       globalThis.fetch = originalFetch;

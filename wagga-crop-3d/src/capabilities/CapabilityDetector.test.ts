@@ -36,4 +36,16 @@ describe('detectDeviceProfile', () => {
   it('classifies very small GL limits as LOW_POWER', () => {
     expect(detectDeviceProfile(capability({ maxTextureSize: 2048 }))).toBe('LOW_POWER');
   });
+
+  it('classifies common desktop integrated GPUs as LOW_POWER', () => {
+    expect(
+      detectDeviceProfile(capability({ renderer: 'ANGLE (Intel, Intel(R) UHD Graphics 620)' })),
+    ).toBe('LOW_POWER');
+    expect(
+      detectDeviceProfile(capability({ renderer: 'ANGLE (Intel, Intel(R) Iris(R) Xe Graphics)' })),
+    ).toBe('LOW_POWER');
+    expect(
+      detectDeviceProfile(capability({ renderer: 'ANGLE (AMD, AMD Radeon(TM) Graphics)' })),
+    ).toBe('LOW_POWER');
+  });
 });

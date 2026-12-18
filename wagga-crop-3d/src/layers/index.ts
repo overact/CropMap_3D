@@ -109,6 +109,10 @@ export interface DataLayerContext {
   };
   /** Storage for the render-profile override (defaults to localStorage). */
   storage?: ProfileStorage;
+  /** Shared profile manager (created here when omitted). */
+  profileManager?: RenderProfileManager;
+  /** Called when async visual state (textures/material/fields) changes. */
+  onVisualChange?: () => void;
   /** Mount the bottom status bar (default true). */
   statusBar?: boolean;
   /** Thematic year (default 2021). */
@@ -146,8 +150,10 @@ export function createDataLayer(ctx: DataLayerContext): DataLayer {
   const year = ctx.year ?? 2021;
   const dataBaseUrl = ctx.dataBaseUrl ?? `${import.meta.env?.BASE_URL ?? '/'}data/wagga-${year}/`;
   const unsubs: Array<() => void> = [];
+  const onVisualChange = ctx.onVisualChange ?? (() => undefined);
+  let disposed = false;
 
-  const profileManager = new RenderProfileManager({ storage: ctx.storage });
+  const profileManager = ctx.profileManager ?? new RenderProfileManager({ storage: ctx.storage });
   const classification = new ClassificationLayer({
     baseUrl: dataBaseUrl,
     year,
@@ -165,23 +171,14 @@ export function createDataLayer(ctx: DataLayerContext): DataLayer {
   /* --- field layer ---------------------------------------------------------- */
   const layerController = new LayerController();
   const fieldsUrl = ctx.fieldsUrl ?? `${dataBaseUrl}fields/fields_simplified.geojson`;
-  const fieldIndexPromise = FieldIndex.fromUrl(fieldsUrl);
   // Resolved index for the synchronous hover path (task 5 boundary highlight).
   let fieldIndex: FieldIndex | null = null;
-  void fieldIndexPromise.then((index) => {
-    fieldIndex = index;
-  });
   // Field-polygon areas (km²) from fields/field_attributes.json, joined by
   // field_id. Optional infrastructure: any failure degrades to an empty map
   // and hover falls back to the class-total area.
   let fieldAreaById = new Map<number, number>();
   const fieldAttributesUrl = `${dataBaseUrl}fields/field_attributes.json`;
-  void fetch(fieldAttributesUrl)
-    .then(async (response) => {
-      if (!response.ok) return;
-      fieldAreaById = buildFieldAreaById(await response.json());
-    })
-    .catch(() => undefined); // fields are optional; class total remains
+  let fieldLoadPromise: Promise<FieldIndex> | null = null;
   let fieldLayer: FieldLayer | null = null;
   if (ctx.scene) {
     fieldLayer = new FieldLayer({
@@ -210,17 +207,39 @@ export function createDataLayer(ctx: DataLayerContext): DataLayer {
     inspector.setThematic(image);
     fieldLayer?.setThematicData(image, lutRgba);
   });
-  void textures.rawImageData.then((image) => {
-    inspector.setRaw(image);
-  });
-  void fieldIndexPromise.then((index) => {
-    inspector.setFieldIndex(index);
-    if (fieldLayer) {
-      fieldLayer.useIndex(index);
-      // Patch-mode labels resolve through the layer (majority aggregation).
-      inspector.setFieldNameResolver((e, n) => fieldLayer?.getFieldClassAt(e, n) ?? null);
+  // Field geometry + attributes are optional and the field layer starts
+  // hidden, so load them on first use (field toggle, pointer interaction,
+  // or explicit `fieldIndex` access) instead of on initial page load.
+  const ensureFields = (): Promise<FieldIndex> => {
+    if (!fieldLoadPromise) {
+      fieldLoadPromise = (async () => {
+        const [index, areas] = await Promise.all([
+          FieldIndex.fromUrl(fieldsUrl),
+          fetch(fieldAttributesUrl)
+            .then(async (response) =>
+              response.ok
+                ? buildFieldAreaById(await response.json())
+                : new Map<number, number>(),
+            )
+            .catch(() => new Map<number, number>()),
+        ]);
+        if (disposed) {
+          return index;
+        }
+        fieldIndex = index;
+        fieldAreaById = areas;
+        inspector.setFieldIndex(index);
+        if (fieldLayer) {
+          fieldLayer.useIndex(index);
+          // Patch-mode labels resolve through the layer (majority aggregation).
+          inspector.setFieldNameResolver((e, n) => fieldLayer?.getFieldClassAt(e, n) ?? null);
+        }
+        onVisualChange();
+        return index;
+      })();
     }
-  });
+    return fieldLoadPromise;
+  };
   // CPU thematic raster for the task-9 flood fill (same decoded bytes the
   // inspector reads; lossless PNG decode keeps A=0 texels intact).
   let thematicImage: ThematicImageData | null = null;
@@ -230,6 +249,10 @@ export function createDataLayer(ctx: DataLayerContext): DataLayer {
 
   /* --- picking ----------------------------------------------------------------- */
   const domElement = ctx.domElement ?? ctx.container;
+  // Warm the optional field data on the first pointer interaction rather
+  // than during startup; both listeners are idempotent and one-shot.
+  domElement.addEventListener('pointerdown', () => void ensureFields(), { once: true });
+  domElement.addEventListener('pointermove', () => void ensureFields(), { once: true });
   let picking: PickingController | null = null;
   if (ctx.terrainGroup && ctx.camera) {
     picking = new PickingController({
@@ -428,7 +451,19 @@ export function createDataLayer(ctx: DataLayerContext): DataLayer {
     });
     picking.onHide(() => hideHoverUi());
   }
-  ui.on('toggleFieldBoundaries', (visible) => fieldLayer?.setVisible(visible));
+  ui.on('toggleFieldBoundaries', (visible) => {
+    if (visible) {
+      void ensureFields().then(() => {
+        if (!disposed) {
+          fieldLayer?.setVisible(true);
+          onVisualChange();
+        }
+      });
+    } else {
+      fieldLayer?.setVisible(false);
+      onVisualChange();
+    }
+  });
 
   /* --- overlay material ------------------------------------------------------------ */
   let materialBaseView: OverlayBaseView = ctx.initial?.baseView ?? 'rgb';
@@ -437,24 +472,68 @@ export function createDataLayer(ctx: DataLayerContext): DataLayer {
 
   ui.on('baseView', (view) => {
     materialBaseView = view;
-    void overlayMaterial.then((material) => setOverlayBaseView(material, view));
+    if (view === 'rgb_hillshade') {
+      void textures
+        .ensureHillshade()
+        .then((hillshade) => {
+          void overlayMaterial.then((material) => {
+            setOverlayHillshadeTexture(material, hillshade);
+            setOverlayBaseView(material, materialBaseView);
+            onVisualChange();
+          });
+        })
+        .catch((error) => console.warn('[hillshade]', error));
+    } else {
+      void overlayMaterial.then((material) => {
+        setOverlayBaseView(material, view);
+        onVisualChange();
+      });
+    }
   });
   unsubs.push(
     classification.on('viewChange', (mode) => {
       materialView = mode as ThematicViewMode;
-      void overlayMaterial.then((material) => setOverlayViewMode(material, materialView));
+      if (materialView === 'raw') {
+        void textures.ensureRaw().then((raw) => {
+          if (disposed) return;
+          if (raw) {
+            inspector.setRaw(raw.image);
+            void overlayMaterial.then((material) => {
+              setOverlayRawTexture(material, raw.texture);
+              setOverlayViewMode(material, materialView);
+              onVisualChange();
+            });
+          } else {
+            void overlayMaterial.then((material) => {
+              setOverlayViewMode(material, materialView);
+              onVisualChange();
+            });
+          }
+        });
+      } else {
+        void overlayMaterial.then((material) => {
+          setOverlayViewMode(material, materialView);
+          onVisualChange();
+        });
+      }
     }),
   );
   unsubs.push(
     classification.on('legendChange', () => {
       materialOpacity = classification.getOverlayState().overlayOpacity;
-      void overlayMaterial.then((material) => setOverlayOpacity(material, materialOpacity));
+      void overlayMaterial.then((material) => {
+        setOverlayOpacity(material, materialOpacity);
+        onVisualChange();
+      });
     }),
   );
   unsubs.push(
     classification.on('overlayStateChange', (opacity) => {
       materialOpacity = opacity as number;
-      void overlayMaterial.then((material) => setOverlayOpacity(material, opacity as number));
+      void overlayMaterial.then((material) => {
+        setOverlayOpacity(material, opacity as number);
+        onVisualChange();
+      });
     }),
   );
   unsubs.push(
@@ -466,21 +545,26 @@ export function createDataLayer(ctx: DataLayerContext): DataLayer {
   void classification.load().catch((error) => console.error('[classification]', error));
 
   const overlayMaterial: Promise<THREE.ShaderMaterial> = (async () => {
-    const [rgb, thematic, hillshade, raw] = await Promise.all([
-      textures.rgb,
-      textures.thematic,
-      textures.hillshade,
-      textures.raw,
-    ]);
+    // Only RGB + thematic are needed for the default view. Hillshade and raw
+    // classes are fetched lazily when the user selects those views.
+    const [rgb, thematic] = await Promise.all([textures.rgb, textures.thematic]);
     const material = makeClassificationOverlayMaterial(rgb, thematic, {
       baseView: materialBaseView,
       view: materialView,
       overlayOpacity: materialOpacity,
     });
-    setOverlayHillshadeTexture(material, hillshade);
-    if (raw) {
-      setOverlayRawTexture(material, raw);
+    if (materialBaseView === 'rgb_hillshade') {
+      const hillshade = await textures.ensureHillshade();
+      setOverlayHillshadeTexture(material, hillshade);
     }
+    if (materialView === 'raw') {
+      const raw = await textures.ensureRaw();
+      if (raw) {
+        inspector.setRaw(raw.image);
+        setOverlayRawTexture(material, raw.texture);
+      }
+    }
+    onVisualChange();
     return material;
   })();
 
@@ -488,7 +572,9 @@ export function createDataLayer(ctx: DataLayerContext): DataLayer {
     textures,
     classification,
     overlayMaterial,
-    fieldIndex: fieldIndexPromise,
+    get fieldIndex() {
+      return ensureFields();
+    },
     fieldLayer,
     picking,
     boundaryHighlight,
@@ -499,6 +585,7 @@ export function createDataLayer(ctx: DataLayerContext): DataLayer {
       profileManager.setProfile(profile);
     },
     dispose() {
+      disposed = true;
       for (const unsub of unsubs) {
         unsub();
       }
@@ -511,6 +598,13 @@ export function createDataLayer(ctx: DataLayerContext): DataLayer {
       boundaryHighlight?.dispose();
       layerController.disposeAll();
       textures.dispose();
+      void overlayMaterial
+        .then((material) => {
+          const lut = material.uniforms.uLut?.value as THREE.Texture | undefined;
+          lut?.dispose();
+          material.dispose();
+        })
+        .catch(() => undefined);
       classification.dispose();
       profileManager.dispose();
     },

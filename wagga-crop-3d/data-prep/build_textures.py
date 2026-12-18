@@ -5,11 +5,10 @@ Outputs into public/data/wagga-2021/textures/:
   s2_rgb_hillshade_2021.webp   RGB pre-multiplied with DTM hillshade
   thematic_2021.png            packed lossless RGBA8: R=display class, G=confidence,
                                B=WorldCover class, A=flags (bit0: raw crop detection)
-  crop_class_raw_2021.png      grayscale class ids (debug/legend QA)
-  crop_class_display_2021.png
-  crop_confidence_2021.png     grayscale confidence
-  worldcover_2021.png          grayscale WorldCover ids
-  temporary_mask_2021.png / winter_cereal_mask_2021.png / maize_mask_2021.png
+  crop_class_raw_2021.png      grayscale class ids (raw view / inspector)
+
+The confidence/display/WorldCover/mask rasters stay in work/ for QA; they are
+not shipped in public/ (the thematic RGBA packs all channels the app needs).
 """
 
 from __future__ import annotations
@@ -84,13 +83,9 @@ def main() -> None:
     Image.fromarray(rgba, "RGBA").save(OUT / "thematic_2021.png", optimize=True)
     log.info("thematic_2021.png")
 
-    for name in ["crop_class_raw_2021", "crop_class_display_2021", "crop_confidence_2021",
-                 "temporary_mask_2021", "winter_cereal_mask_2021", "maize_mask_2021"]:
-        arr = read_band(name + ".tif")
-        Image.fromarray(arr).save(OUT / f"{name}.png")
-    wc_png = read_band("worldcover_10m.tif")
-    Image.fromarray(wc_png).save(OUT / "worldcover_2021.png")
-    log.info("class/mask pngs")
+    raw_arr = read_band("crop_class_raw_2021.tif")
+    Image.fromarray(raw_arr).save(OUT / "crop_class_raw_2021.png")
+    log.info("crop_class_raw_2021.png")
 
     # exact 10m class areas in EPSG:7855 (px = 100 m2)
     counts = {int(v): int(c) for v, c in zip(*np.unique(disp, return_counts=True))}
